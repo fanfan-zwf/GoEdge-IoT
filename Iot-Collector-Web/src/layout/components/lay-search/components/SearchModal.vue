@@ -33,8 +33,8 @@ const { t, locale } = useI18n();
 
 const HISTORY_TYPE = "history";
 const COLLECT_TYPE = "collect";
-const LOCALEHISTORYKEY = "menu-search-history";
-const LOCALECOLLECTKEY = "menu-search-collect";
+const LOCALEHISTORYKEY = "iot-collector-menu-search-history";
+const LOCALECOLLECTKEY = "iot-collector-menu-search-collect";
 
 const keyword = ref("");
 const resultRef = ref();

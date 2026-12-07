@@ -176,8 +176,12 @@ const loadData = async () => {
 };
 
 const isZeroTime = (s?: string) => !s || s.startsWith("0001-01-01");
-const formatExpire = (s?: string) => (isZeroTime(s) ? t("account.expireNever") : s);
-const buildExpireAt = (v: string | null) => (v ? new Date(v).toISOString() : null);
+// 后端返回 RFC3339（带 T 与时区偏移）：只取“服务端墙钟”前 19 位，不做时区换算，
+// 保证列表展示、编辑回填与落库值一致（浏览器时区与服务端不同也不会漂移）。
+const wallClock = (s?: string) => (s ? s.slice(0, 19) : "");
+const formatExpire = (s?: string) => (isZeroTime(s) ? t("account.expireNever") : wallClock(s).replace("T", " "));
+// 原样提交 "YYYY-MM-DDTHH:mm:ss"（无时区墙钟）；清空即 null=永不过期
+const buildExpireAt = (v: string | null) => (v ? v : null);
 
 const handleAdd = () => {
   isEdit.value = false;
@@ -191,7 +195,7 @@ const handleEdit = (row: any) => {
     Access_Key: row.Access_Key,
     Password: "",
     Enable: row.Enable,
-    Expire_At: isZeroTime(row.Expire_At) ? null : row.Expire_At,
+    Expire_At: isZeroTime(row.Expire_At) ? null : wallClock(row.Expire_At),
     Access_Token_TTL: row.Access_Token_TTL || "15m0s",
     Refresh_Token_TTL: row.Refresh_Token_TTL || "168h0m0s"
   });

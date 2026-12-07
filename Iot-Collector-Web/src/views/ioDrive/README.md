@@ -12,7 +12,6 @@
 | `modbus/index.vue` | 574 | Modbus 完整页：驱动表 + 点位表 + 增删改 |
 | `modbus/form.vue` | 88 | Modbus 驱动配置表单（可被 `drive/index.vue` 内嵌） |
 | `modbus/point_form.vue` | 134 | Modbus 点位地址串表单（从机/功能码/寄存器[.子地址]/字节序/类型） |
-| `siemens/index.vue` | 713 | Siemens 完整页 |
 | `siemens/form.vue` | 121 | Siemens 驱动配置表单（Address/Rack/Slot/ConnectionType/TSAP…） |
 | `siemens/point_form.vue` | 220 | Siemens 点位表单（Area/DB/Start/子地址/类型） |
 

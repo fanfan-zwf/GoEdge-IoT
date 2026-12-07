@@ -170,6 +170,8 @@ payload 为 **数组 JSON**，以全局唯一的 `tag` 为键，带类型、值�
 ```
 
 > 令牌经 MQTT 明文回执，请确保该内部连接处于可信网络/权限范围内。
+>
+> 拿回执里的令牌访问 HTTP 接口时：短令牌放请求头 `F-IotCollector-accountToken`，长令牌放请求头 `F-IotCollector-refreshToken`（不使用 `Authorization`）。`token_type` 仅为历史兼容标识，前端不使用。
 
 - 审计日志：`Type=account`、`Operate=login`（远程签发令牌等同一次登陆），记 `target_access_key`、`user_id`、签发了哪几种令牌与 TTL；**令牌明文绝不入库**（回执里给，日志里无）。
 

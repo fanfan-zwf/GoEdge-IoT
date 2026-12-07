@@ -46,20 +46,29 @@ interface AlarmConfig {
 
 ## 🔗 跳转逻辑
 
-点击 Tag 列或"查看数据"按钮会跳转到报警数据页面：
+点击 Tag 列或"查看数据"按钮会在框架标签栏里打开报警数据页面（保留侧边栏与标签栏，不新开浏览器窗口）：
 
 ```typescript
 const viewAlarmData = (row: any) => {
-  // 添加标签页并跳转
+  const alarmIdStr = String(row.Id);
+  // 每个报警一个标签：handleTags("push") 按 name + params 去重，已打开则复用；
+  // 标签 path 带 id，关闭后台标签时不会误判成当前标签
   useMultiTagsStoreHook().handleTags("push", {
-    path: `/alarm-data/${row.Id}`,
+    path: `/alarm-data/${alarmIdStr}`,
     name: "AlarmData",
-    params: { alarmId: String(row.Id) },
-    meta: { title: row.Tag || "报警数据" }
+    params: { alarmId: alarmIdStr },
+    meta: { title: `${t("menus.pureAlarmData")} · ${row.Tag || alarmIdStr}` }
   });
-  router.push({ name: "AlarmData", params: { alarmId: String(row.Id) } });
+  router.push({ name: "AlarmData", params: { alarmId: alarmIdStr } });
 };
 ```
+
+约定：
+
+- `params` 必须是字符串（路由参数解析出来也是字符串），否则标签激活无法高亮。
+- 报警数据路由（`/alarm-data/:alarmId`）的 `showLink:false` 写在父级，叶子路由不覆盖——
+  多个报警数据标签靠 `params` 严格匹配，只有当前报警高亮。
+- 标签 `path` 带 id：关闭背景里的标签不会触发跳页。
 
 ## 🔗 相关链接
 

@@ -33,7 +33,7 @@ const (
 	// - 示例：x*2+10、(x-32)*5/9、x/100.0*3600、round2(x/3, 2)
 	// - 注：只允许 round2 一个自定义函数 + 内置函数；非法标识符/函数会在运行时 expr 编译报错，此处仅作脏数据初筛
 	// - 反向换算仍仅支持一元一次方程（非线性表达式无法反推）
-	Regex_Conversion_Format = `^(|0|[0-9a-zA-Z\s\+\-\*\/\.\(\),]*x[0-9a-zA-Z\s\+\-\*\/\.\(\),]*)$`
+	Regex_Conversion_Format = "(?i)('|`|\\\\|--|/\\*|\\*/|\\b(select|insert|update|delete|drop|alter|create|truncate|union|exec|declare|sleep|benchmark|load_file|information_schema|into\\s+outfile)\\b)"
 
 	// Config 基础防注入正则（命中即拒绝）：单引号、反引号、反斜杠、SQL 注释标记(-- 与 /* */)、常见 SQL 关键字
 	// 只作脏数据兜底：配置值一律走 ? 占位符进 SQL，注入本就不可达，这里防的是把 SQL 片段当配置存进来的误操作
@@ -780,9 +780,9 @@ func Point_Config__Add(configs ...Point_Config_Add_type) (err error) {
 		if err := Config__Validate_Basic("Config", cfg.Config); err != nil {
 			return fmt.Errorf("批量新增失败：第%d条数据 %w", i, err)
 		}
-		// Conversion 可选，但非空时必须符合一元一次方程格式
-		if cfg.Conversion != "" && cfg.Conversion != "0" && !conversionRegex.MatchString(cfg.Conversion) {
-			return fmt.Errorf("批量新增失败：第%d条数据 Conversion 格式错误，必须是一元一次方程（如 x*2+10）", i)
+		// Conversion 可选，非空时仅做 SQL 注入防护，表达式合法性由 expr 编译兆底
+		if cfg.Conversion != "" && cfg.Conversion != "0" && conversionRegex.MatchString(cfg.Conversion) {
+			return fmt.Errorf("批量新增失败：第%d条数据 Conversion 包含非法字符", i)
 		}
 		valuePlaceholders = append(valuePlaceholders, "(?, ?, ?, ?, ?, ?, ?, ?, ?)")
 		args = append(args,
@@ -864,9 +864,9 @@ func Point_Config__Update(configs ...Point_Config_Update_type) (err error) {
 			allArgs = append(allArgs, cfg.Config)
 		}
 		if cfg.Conversion != "" {
-			// Conversion 非空时必须符合一元一次方程格式（"0" 表示无换算）
-			if cfg.Conversion != "0" && !conversionRegex.MatchString(cfg.Conversion) {
-				err = fmt.Errorf("批量更新失败：第%d条配置Conversion格式错误，必须是一元一次方程（如 x*2+10）", i)
+			// Conversion 非空时仅做 SQL 注入防护，表达式合法性由 expr 编译兆底
+			if cfg.Conversion != "0" && conversionRegex.MatchString(cfg.Conversion) {
+				err = fmt.Errorf("批量更新失败：第%d条配置Conversion包含非法字符", i)
 				return
 			}
 			setClauses = append(setClauses, "`Conversion`=?")

@@ -124,10 +124,6 @@ type Config_type struct {
 		DataFullInterval time.Duration `yaml:"data_full_interval"` // 点位数据全量推送周期
 	} `yaml:"Internal_Mqtt"` // 内部MQTT功能（对外提供采集器读写/监控/运维主题）
 
-	ALARM struct {
-		Config_CacheTTL time.Duration `yaml:"Config_CacheTTL"` // 报警配置缓存TTL，0s=永久保存
-	} `yaml:"ALARM"` // 报警配置
-
 	// RBAC 极简权限系统（主体复用 user_account=业务用户、api_key=API 客户端）
 	// 说明：无启用/拦截开关——RBAC 恒开启并强制拦截，无权限一律 403；无超管白名单，
 	//       管理员靠 super_admin 角色走真实权限链路（见 rbac_admin_role_seed.sql）。
@@ -162,9 +158,6 @@ func loadConfig() {
 	// API 默认值
 	Config.API.Ip = "0.0.0.0"
 	Config.API.Post = 8102
-
-	// ALARM 默认值
-	Config.ALARM.Config_CacheTTL = 1 * time.Hour
 
 	// RBAC 默认值：有效权限规则 Redis 缓存 30 分钟
 	Config.RBAC.TTL = 30 * time.Minute
@@ -356,9 +349,6 @@ func ReloadConfig() error {
 	}
 	if Config.API.Post == 0 {
 		Config.API.Post = 8102
-	}
-	if Config.ALARM.Config_CacheTTL == 0 {
-		Config.ALARM.Config_CacheTTL = 1 * time.Hour
 	}
 	if Config.RBAC.TTL == 0 {
 		Config.RBAC.TTL = defaultConfig.RBAC.TTL

@@ -22,8 +22,8 @@ type ColumnRule struct {
 	IsAutoInc    bool   // 是否自增（程序预期）
 	IsRequired   bool   // 是否非空
 	IsPrimaryKey bool   // 是否主键（自增字段必须设为 true）
-	IsIndex      bool   // 是否普通索引
-	IsUnique     bool   // 是否唯一索引
+	IsIndex      bool   // 预期有普通索引（仅作结构声明，程序不建表也不校验索引，索引由部署 SQL 保证）
+	IsUnique     bool   // 预期有唯一索引（同上，仅作声明；复合唯一键无法在此表达，见各表注释）
 	DefaultValue string // 默认值规则：
 	// - ""        ：无默认值（可空字段→数据库默认 NULL；非空字段→必须传值）
 	// - "任意字符串"：字符串默认值（代码自动加单引号）
@@ -38,8 +38,10 @@ type TableRule struct {
 	Columns []ColumnRule // 字段列表
 }
 
-// ---------------------- 3. 程序预期的表规则（精简版） ----------------------
-// 定义程序预期的表规则（按需修改为你的实际表/字段）
+// ---------------------- 3. 程序预期的表规则（比对基准）----------------------
+// 这里只声明“程序运行所需的表与列”，启动时与目标库逐项比对；
+// 表结构本身由部署时导入的 SQL 创建，程序不建表、不加列、不改表。
+// 新增接口用到新表/新列时，必须同步补到本处，否则部署库缺失会直接报结构差异。
 var expectTableRules = []TableRule{
 	{
 		TableName: "APP_Config", // 采集配置信息
@@ -112,7 +114,7 @@ var expectTableRules = []TableRule{
 			{ColumnName: "Creation_Time", ColumnType: "datetime", IsRequired: true},
 		},
 	}, {
-		TableName: "user_account", // 网页登录用户（账号密码），供 Bearer token 通路使用
+		TableName: "user_account", // 网页登录用户（账号密码），供访问令牌通路使用
 		Columns: []ColumnRule{
 			{ColumnName: "Id", ColumnType: "int unsigned", IsAutoInc: true, IsRequired: true, IsPrimaryKey: true, IsUnique: true},
 			{ColumnName: "Access_Key", ColumnType: "varchar(64)", IsRequired: true, IsUnique: true},                  // 登录用户名（唯一）
@@ -153,10 +155,93 @@ var expectTableRules = []TableRule{
 			{ColumnName: "Create_Time", ColumnType: "datetime", IsRequired: true, IsIndex: true}, // 时间戳（Go 写入）
 			{ColumnName: "Ip", ColumnType: "varchar(45)", IsRequired: true},                      // 来源 IP（兼容 IPv6；MQTT 通路无来源 IP 为空串）
 		},
+	}, {
+		// ==================== RBAC 权限体系（7 张表，列名全小写）====================
+		// 这几张表带复合唯一键（如 t_role_permission(role_type,role_id,perm_id)），
+		// ColumnRule 只能表达单列属性，所以复合键与 ON UPDATE CURRENT_TIMESTAMP 不在本处声明，
+		// 由部署 SQL 保证；本处只比对列/类型/非空/主键/自增/默认值。
+		TableName: "t_permission",
+		Columns: []ColumnRule{
+			{ColumnName: "id", ColumnType: "bigint unsigned", IsAutoInc: true, IsRequired: true, IsPrimaryKey: true},
+			{ColumnName: "perm_code", ColumnType: "varchar(64)", IsRequired: true, IsUnique: true}, // 权限编码，唯一
+			{ColumnName: "topic_key", ColumnType: "varchar(255)", IsRequired: true, IsIndex: true}, // 类 MQTT 主题路径，支持单层 + 与尾部 #
+			{ColumnName: "match_sort", ColumnType: "int", IsRequired: true, DefaultValue: "0"},     // 匹配优先级，越小越高
+			{ColumnName: "effect", ColumnType: "tinyint", IsRequired: true, DefaultValue: "1"},     // 1=allow 0=deny
+			{ColumnName: "remark", ColumnType: "varchar(255)", IsRequired: true},                   // 说明（库里 DEFAULT ''，不写 DefaultValue 以免与 information_schema 的 "" 不匹配）
+			{ColumnName: "status", ColumnType: "tinyint", IsRequired: true, DefaultValue: "1"},     // 1=启用 0=禁用
+			{ColumnName: "create_time", ColumnType: "datetime", IsRequired: true, DefaultValue: "CURRENT_TIMESTAMP"},
+			{ColumnName: "update_time", ColumnType: "datetime", IsRequired: true, DefaultValue: "CURRENT_TIMESTAMP"}, // 库上还带 ON UPDATE CURRENT_TIMESTAMP，不比对该属性
+		},
+	}, {
+		TableName: "t_biz_role", // 业务角色（链路一）
+		Columns: []ColumnRule{
+			{ColumnName: "id", ColumnType: "bigint unsigned", IsAutoInc: true, IsRequired: true, IsPrimaryKey: true},
+			{ColumnName: "role_code", ColumnType: "varchar(64)", IsRequired: true, IsUnique: true},
+			{ColumnName: "role_name", ColumnType: "varchar(128)", IsRequired: true},
+			{ColumnName: "sort", ColumnType: "int", IsRequired: true, DefaultValue: "0"},
+			{ColumnName: "status", ColumnType: "tinyint", IsRequired: true, DefaultValue: "1"},
+			{ColumnName: "remark", ColumnType: "varchar(255)", IsRequired: true},
+			{ColumnName: "create_time", ColumnType: "datetime", IsRequired: true, DefaultValue: "CURRENT_TIMESTAMP"},
+			{ColumnName: "update_time", ColumnType: "datetime", IsRequired: true, DefaultValue: "CURRENT_TIMESTAMP"},
+		},
+	}, {
+		TableName: "t_api_role", // API 角色（链路二），结构同 t_biz_role
+		Columns: []ColumnRule{
+			{ColumnName: "id", ColumnType: "bigint unsigned", IsAutoInc: true, IsRequired: true, IsPrimaryKey: true},
+			{ColumnName: "role_code", ColumnType: "varchar(64)", IsRequired: true, IsUnique: true},
+			{ColumnName: "role_name", ColumnType: "varchar(128)", IsRequired: true},
+			{ColumnName: "sort", ColumnType: "int", IsRequired: true, DefaultValue: "0"},
+			{ColumnName: "status", ColumnType: "tinyint", IsRequired: true, DefaultValue: "1"},
+			{ColumnName: "remark", ColumnType: "varchar(255)", IsRequired: true},
+			{ColumnName: "create_time", ColumnType: "datetime", IsRequired: true, DefaultValue: "CURRENT_TIMESTAMP"},
+			{ColumnName: "update_time", ColumnType: "datetime", IsRequired: true, DefaultValue: "CURRENT_TIMESTAMP"},
+		},
+	}, {
+		TableName: "t_role_permission", // 角色-权限绑定；库上唯一键 (role_type,role_id,perm_id)
+		Columns: []ColumnRule{
+			{ColumnName: "id", ColumnType: "bigint unsigned", IsAutoInc: true, IsRequired: true, IsPrimaryKey: true},
+			{ColumnName: "role_type", ColumnType: "tinyint", IsRequired: true},                      // 1=业务角色 2=API 角色
+			{ColumnName: "role_id", ColumnType: "bigint unsigned", IsRequired: true},                // 指向 t_biz_role.id 或 t_api_role.id
+			{ColumnName: "perm_id", ColumnType: "bigint unsigned", IsRequired: true, IsIndex: true}, // 指向 t_permission.id
+			{ColumnName: "is_enabled", ColumnType: "tinyint", IsRequired: true, DefaultValue: "1"},
+			{ColumnName: "expire_at", ColumnType: "datetime"}, // NULL=长期有效
+			{ColumnName: "create_time", ColumnType: "datetime", IsRequired: true, DefaultValue: "CURRENT_TIMESTAMP"},
+		},
+	}, {
+		TableName: "t_direct_permission", // 直接授权（预留）；库上唯一键 (subject_type,subject_id,perm_id)
+		Columns: []ColumnRule{
+			{ColumnName: "id", ColumnType: "bigint unsigned", IsAutoInc: true, IsRequired: true, IsPrimaryKey: true},
+			{ColumnName: "subject_type", ColumnType: "tinyint", IsRequired: true},       // 1=业务用户 2=API 客户端
+			{ColumnName: "subject_id", ColumnType: "bigint unsigned", IsRequired: true}, // user_account.Id 或 api_key.Id
+			{ColumnName: "perm_id", ColumnType: "bigint unsigned", IsRequired: true, IsIndex: true},
+			{ColumnName: "is_enabled", ColumnType: "tinyint", IsRequired: true, DefaultValue: "1"},
+			{ColumnName: "expire_at", ColumnType: "datetime"},
+			{ColumnName: "create_time", ColumnType: "datetime", IsRequired: true, DefaultValue: "CURRENT_TIMESTAMP"},
+		},
+	}, {
+		TableName: "t_biz_user_role", // 业务用户-角色绑定；库上唯一键 (user_id,role_id)
+		Columns: []ColumnRule{
+			{ColumnName: "id", ColumnType: "bigint unsigned", IsAutoInc: true, IsRequired: true, IsPrimaryKey: true},
+			{ColumnName: "user_id", ColumnType: "bigint unsigned", IsRequired: true},                // 指向 user_account.Id
+			{ColumnName: "role_id", ColumnType: "bigint unsigned", IsRequired: true, IsIndex: true}, // 指向 t_biz_role.id
+			{ColumnName: "is_enabled", ColumnType: "tinyint", IsRequired: true, DefaultValue: "1"},
+			{ColumnName: "expire_at", ColumnType: "datetime"},
+			{ColumnName: "create_time", ColumnType: "datetime", IsRequired: true, DefaultValue: "CURRENT_TIMESTAMP"},
+		},
+	}, {
+		TableName: "t_api_client_role", // API 客户端-角色绑定；库上唯一键 (client_id,role_id)
+		Columns: []ColumnRule{
+			{ColumnName: "id", ColumnType: "bigint unsigned", IsAutoInc: true, IsRequired: true, IsPrimaryKey: true},
+			{ColumnName: "client_id", ColumnType: "bigint unsigned", IsRequired: true},              // 指向 api_key.Id
+			{ColumnName: "role_id", ColumnType: "bigint unsigned", IsRequired: true, IsIndex: true}, // 指向 t_api_role.id
+			{ColumnName: "is_enabled", ColumnType: "tinyint", IsRequired: true, DefaultValue: "1"},
+			{ColumnName: "expire_at", ColumnType: "datetime"},
+			{ColumnName: "create_time", ColumnType: "datetime", IsRequired: true, DefaultValue: "CURRENT_TIMESTAMP"},
+		},
 	},
 }
 
-// ---------------------- 5. 核心工具函数 ----------------------
+// ---------------------- 4. 核心工具函数 ----------------------
 
 // 1. 校验自增字段配置（提前拦截MySQL约束错误）
 func validateAutoIncConfig(tableRule TableRule) error {
@@ -211,6 +296,7 @@ func validateColumnType(tableName string, columns []ColumnRule) error {
 		// 字符串类型
 		"text": true, "longtext": true,
 		// JSON 类型
+
 		"json": true,
 		// 时间类型
 		"datetime": true, "timestamp": true,
@@ -293,43 +379,7 @@ func isNumeric(s string) bool {
 	return true
 }
 
-// 3. MySQL关键字列表（避免表名/字段名冲突）
-var mysqlKeywords = map[string]bool{
-	"group": true, "explain": true, "set": true, "user": true,
-	"select": true, "insert": true, "update": true, "delete": true,
-	"from": true, "where": true, "order": true, "by": true,
-}
-
-// 校验并处理MySQL关键字（表名/字段名加反引号）
-func escapeKeyword(name string) string {
-	lowerName := strings.ToLower(name)
-	if mysqlKeywords[lowerName] {
-		return fmt.Sprintf("`%s`", name)
-	}
-	return name
-}
-
-// 4. 自动为字符串默认值添加单引号（避免语法错误）
-func formatDefaultValue(col ColumnRule) string {
-	if col.DefaultValue == "" || col.DefaultValue == "NULL" {
-		return col.DefaultValue
-	}
-
-	// 已经带单引号的，直接返回
-	if strings.HasPrefix(col.DefaultValue, "'") && strings.HasSuffix(col.DefaultValue, "'") {
-		return col.DefaultValue
-	}
-
-	// 数值/时间类型（如 0、CURRENT_TIMESTAMP），直接返回
-	if isNumeric(col.DefaultValue) || strings.ToUpper(col.DefaultValue) == "CURRENT_TIMESTAMP" {
-		return col.DefaultValue
-	}
-
-	// 字符串类型，自动加单引号
-	return fmt.Sprintf("'%s'", col.DefaultValue)
-}
-
-// 5. 读取表的实际字段信息
+// 3. 读取表的实际字段信息
 func getTableColumns(tableName string) (map[string]ColumnRule, error) {
 	query := `
 		SELECT COLUMN_NAME, COLUMN_TYPE, EXTRA, IS_NULLABLE, COLUMN_DEFAULT, COLUMN_COMMENT, COLUMN_KEY
@@ -382,291 +432,96 @@ func getTableColumns(tableName string) (map[string]ColumnRule, error) {
 	return actualColumns, nil
 }
 
-// 6. 读取表的实际注释
-func getTableComment(tableName string) (string, error) {
-	query := `
-		SELECT TABLE_COMMENT FROM information_schema.TABLES 
-		WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?
-	`
-	var comment sql.NullString
-	err := DB.QueryRow(query, tableName).Scan(&comment)
-	if err != nil {
-		return "", fmt.Errorf("读取表[%s]注释失败：%w", tableName, err)
-	}
-	if comment.Valid {
-		return comment.String, nil
-	}
-	return "", nil
-}
-
-// 7. 自动创建表（适配所有约束）
-func createTable(tableRule TableRule) error {
-	// 提前校验自增配置
-	if err := validateAutoIncConfig(tableRule); err != nil {
-		return err
-	}
-
-	var colDefs []string
-	var indexDefs []string   // 存储索引定义
-	var primaryKeyDef string // 主键定义（统一拼接，更规范）
-
-	// 拼接字段定义
-	for _, col := range tableRule.Columns {
-		// 字段名避关键字
-		colName := escapeKeyword(col.ColumnName)
-		colDef := fmt.Sprintf("%s %s", colName, col.ColumnType)
-
-		// 自增属性
-		if col.IsAutoInc {
-			colDef += " AUTO_INCREMENT"
-		}
-		// 非空属性
-		if col.IsRequired {
-			colDef += " NOT NULL"
-		} else {
-			colDef += " NULL"
-		}
-
-		// 默认值（自动加引号）
-		if col.DefaultValue != "" {
-			formattedDefault := formatDefaultValue(col)
-			colDef += fmt.Sprintf(" DEFAULT %s", formattedDefault)
-		}
-
-		// 主键定义（单独拼接）
-		if col.IsPrimaryKey {
-			primaryKeyDef = fmt.Sprintf("PRIMARY KEY (%s)", colName)
-		}
-
-		// 索引定义（单独拼接）
-		if col.IsIndex && !col.IsPrimaryKey && !col.IsUnique {
-			// 普通索引：KEY idx_colname (colname)
-			indexName := fmt.Sprintf("idx_%s", strings.ToLower(col.ColumnName))
-			indexDefs = append(indexDefs, fmt.Sprintf("KEY `%s` (%s)", indexName, colName))
-		}
-
-		// 唯一索引定义（单独拼接）
-		if col.IsUnique && !col.IsPrimaryKey {
-			// 唯一索引：UNIQUE KEY uk_colname (colname)
-			indexName := fmt.Sprintf("uk_%s", strings.ToLower(col.ColumnName))
-			indexDefs = append(indexDefs, fmt.Sprintf("UNIQUE KEY `%s` (%s)", indexName, colName))
-		}
-
-		colDefs = append(colDefs, colDef)
-	}
-
-	// 添加主键定义（如果有）
-	if primaryKeyDef != "" {
-		colDefs = append(colDefs, primaryKeyDef)
-	}
-
-	// 添加索引定义（如果有）
-	if len(indexDefs) > 0 {
-		colDefs = append(colDefs, indexDefs...)
-	}
-
-	// 表名避关键字
-	escapedTableName := escapeKeyword(tableRule.TableName)
-	// 拼接创建表 SQL
-	createSQL := fmt.Sprintf(
-		"CREATE TABLE %s (%s) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
-		escapedTableName,
-		strings.Join(colDefs, ", "),
-		// escapeSingleQuote(tableRule.TableComment),
-	)
-
-	_, err := DB.Exec(createSQL)
-	if err != nil {
-		return fmt.Errorf("创建表 [%s] 失败，SQL：%s，错误：%w", tableRule.TableName, createSQL, err)
-	}
-	log.Printf("表 [%s] 创建成功", tableRule.TableName)
-	return nil
-}
-
-// 8. 自动新增缺失的字段
-func addMissingColumn(tableName string, col ColumnRule) error {
-	// 禁止为已存在的表新增自增字段（MySQL约束）
-	if col.IsAutoInc {
-		return fmt.Errorf("禁止为已存在的表[%s]新增自增字段[%s]（需表创建时定义）", tableName, col.ColumnName)
-	}
-
-	// 字段名避关键字
-	colName := escapeKeyword(col.ColumnName)
-	colDef := fmt.Sprintf("%s %s", colName, col.ColumnType)
-
-	// 非空属性
-	if col.IsRequired {
-		colDef += " NOT NULL"
-	} else {
-		colDef += " NULL"
-	}
-
-	// 默认值（自动加引号）
-	if col.DefaultValue != "" {
-		formattedDefault := formatDefaultValue(col)
-		colDef += fmt.Sprintf(" DEFAULT %s", formattedDefault)
-	}
-
-	// 禁止新增字段时设为主键
-	if col.IsPrimaryKey {
-		return fmt.Errorf("新增字段[%s.%s]时禁止设置主键（需手动修改表结构）", tableName, col.ColumnName)
-	}
-
-	// 表名避关键字
-	escapedTableName := escapeKeyword(tableName)
-	addSQL := fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s", escapedTableName, colDef)
-	_, err := DB.Exec(addSQL)
-	if err != nil {
-		return fmt.Errorf("新增字段[%s.%s]失败，SQL：%s，错误：%w", tableName, col.ColumnName, addSQL, err)
-	}
-	log.Printf("表[%s]新增字段[%s]成功", tableName, col.ColumnName)
-	return nil
-}
-
-// 9. 修改表注释
-func alterTableComment(tableName, expectComment string) error {
-	// 表名避关键字
-	escapedTableName := escapeKeyword(tableName)
-	alterSQL := fmt.Sprintf(
-		"ALTER TABLE %s COMMENT = '%s'",
-		escapedTableName,
-		escapeSingleQuote(expectComment),
-	)
-	_, err := DB.Exec(alterSQL)
-	if err != nil {
-		return fmt.Errorf("修改表[%s]注释失败：%w", tableName, err)
-	}
-	log.Printf("表[%s]注释已更新为：%s", tableName, expectComment)
-	return nil
-}
-
-// 10. 转义单引号（避免注释/默认值中的单引号导致SQL错误）
-func escapeSingleQuote(str string) string {
-	return strings.ReplaceAll(str, "'", "''")
-}
-
-// ---------------------- 6. 核心校验逻辑（最终版） ----------------------
-func CheckAndFixTableStructure(tableRule TableRule) {
+// ---------------------- 5. 结构比对逻辑（只读，不执行任何 DDL）----------------------
+// checkTableStructure 比对单张表与预期规则的差异，只收集问题、不建表不加列不改表
+func checkTableStructure(tableRule TableRule) []string {
 	tableName := tableRule.TableName
 
-	// 前置校验：自增配置 + 字段类型
+	// 前置校验：规则自身配置是否合法（自增与主键、字段类型）
 	if err := validateAutoIncConfig(tableRule); err != nil {
-		panic(fmt.Sprintf("表[%s]自增配置非法：%v", tableName, err))
+		return []string{fmt.Sprintf("规则自增配置非法：%v", err)}
 	}
 	if err := validateColumnType(tableName, tableRule.Columns); err != nil {
-		panic(fmt.Sprintf("表[%s]字段类型配置非法：%v", tableName, err))
+		return []string{fmt.Sprintf("规则字段类型配置非法：%v", err)}
 	}
 
-	// 1. 检查表是否存在，不存在则创建
+	// 1. 表是否存在（缺失只报错，不建表：表结构由部署时导入的 SQL 创建）
 	exists, err := checkTableExists(tableName)
 	if err != nil {
-		panic(fmt.Sprintf("检查表[%s]存在性异常：%v", tableName, err))
+		return []string{fmt.Sprintf("检查存在性异常：%v", err)}
 	}
 	if !exists {
-		if err := createTable(tableRule); err != nil {
-			panic(fmt.Sprintf("创建表[%s]失败：%v", tableName, err))
-		}
-		return
+		return []string{"表不存在（程序不自动建表，请先导入正确的库结构）"}
 	}
 
-	// // 2. 校验表注释
-	// actualTableComment, err := getTableComment(tableName)
-	// if err != nil {
-	// 	panic(fmt.Sprintf("读取表[%s]注释失败：%v", tableName, err))
-	// }
-	// if actualTableComment != tableRule.TableComment {
-	// 	if err := alterTableComment(tableName, tableRule.TableComment); err != nil {
-	// 		panic(fmt.Sprintf("修改表[%s]注释失败：%v", tableName, err))
-	// 	}
-	// }
-
-	// 3. 读取实际字段信息
+	// 2. 读取实际字段信息
 	actualCols, err := getTableColumns(tableName)
 	if err != nil {
-		panic(fmt.Sprintf("读取表[%s]字段异常：%v", tableName, err))
+		return []string{fmt.Sprintf("读取字段异常：%v", err)}
 	}
 
-	// 4. 遍历预期字段，校验+修复
+	// 3. 遍历预期字段逐项比对
+	var problems []string
 	for _, expectCol := range tableRule.Columns {
 		actualCol, ok := actualCols[expectCol.ColumnName]
 
-		// 字段不存在 → 新增
+		// 字段不存在 → 只记录，不再 ADD COLUMN
 		if !ok {
-			if err := addMissingColumn(tableName, expectCol); err != nil {
-				panic(fmt.Sprintf("表[%s]新增字段[%s]失败：%v", tableName, expectCol.ColumnName, err))
-			}
+			problems = append(problems, fmt.Sprintf("字段[%s]缺失（程序不自动加列）", expectCol.ColumnName))
 			continue
 		}
 
-		// 字段存在 → 校验属性
-		var errMsg []string
+		var diff []string
 
-		// 类型校验
+		// 类型比对
 		if actualCol.ColumnType != expectCol.ColumnType {
-			errMsg = append(errMsg, fmt.Sprintf("类型不匹配（预期：%s，实际：%s）", expectCol.ColumnType, actualCol.ColumnType))
+			diff = append(diff, fmt.Sprintf("类型不匹配（预期：%s，实际：%s）", expectCol.ColumnType, actualCol.ColumnType))
 		}
-		// 自增校验 → 自动修复
+		// 自增比对（不再自动 MODIFY，只报差异）
 		if actualCol.IsAutoInc != expectCol.IsAutoInc {
-			colName := escapeKeyword(expectCol.ColumnName)
-			escapedTableName := escapeKeyword(tableName)
-			var alterSQL string
-			if expectCol.IsAutoInc {
-				// 实际缺少 AUTO_INCREMENT → 添加
-				alterSQL = fmt.Sprintf("ALTER TABLE %s MODIFY COLUMN %s %s NOT NULL AUTO_INCREMENT", escapedTableName, colName, expectCol.ColumnType)
-			} else {
-				// 实际多了 AUTO_INCREMENT → 移除
-				alterSQL = fmt.Sprintf("ALTER TABLE %s MODIFY COLUMN %s %s NOT NULL", escapedTableName, colName, expectCol.ColumnType)
-			}
-			if _, fixErr := DB.Exec(alterSQL); fixErr != nil {
-				panic(fmt.Sprintf("表[%s]字段[%s]修复AUTO_INCREMENT失败：%v，SQL：%s", tableName, expectCol.ColumnName, fixErr, alterSQL))
-			}
-			log.Printf("表[%s]字段[%s]自增属性已修复（预期：%t，实际：%t）", tableName, expectCol.ColumnName, expectCol.IsAutoInc, actualCol.IsAutoInc)
-			actualCol.IsAutoInc = expectCol.IsAutoInc // 更新实际状态，避免后续误报
+			diff = append(diff, fmt.Sprintf("自增属性不匹配（预期：%t，实际：%t）", expectCol.IsAutoInc, actualCol.IsAutoInc))
 		}
-		// 非空校验
+		// 非空比对
 		if actualCol.IsRequired != expectCol.IsRequired {
-			errMsg = append(errMsg, fmt.Sprintf("非空属性不匹配（预期：%t，实际：%t）", expectCol.IsRequired, actualCol.IsRequired))
+			diff = append(diff, fmt.Sprintf("非空属性不匹配（预期：%t，实际：%t）", expectCol.IsRequired, actualCol.IsRequired))
 		}
-		// 主键校验
+		// 主键比对
 		if actualCol.IsPrimaryKey != expectCol.IsPrimaryKey {
-			errMsg = append(errMsg, fmt.Sprintf("主键属性不匹配（预期：%t，实际：%t）", expectCol.IsPrimaryKey, actualCol.IsPrimaryKey))
+			diff = append(diff, fmt.Sprintf("主键属性不匹配（预期：%t，实际：%t）", expectCol.IsPrimaryKey, actualCol.IsPrimaryKey))
 		}
 
-		// 核心修复：默认值校验（新增自增字段豁免逻辑）
+		// 默认值比对（沿用原有豁免规则）
 		var isDefaultMatch bool
-		// 特殊豁免：自增字段（无论配置如何，默认值都判定为匹配）
 		if expectCol.IsAutoInc {
+			// 自增字段不比默认值
 			isDefaultMatch = true
 		} else {
-			// 普通字段的默认值校验逻辑
 			switch {
-			// 场景 1：预期无默认值 (DefaultValue="")
+			// 场景 1：预期无默认值
 			case expectCol.DefaultValue == "":
-				// 子场景 1.1：可空字段 → 实际默认值为 NULL 则匹配
+				// 可空字段 → 实际默认值为 NULL 则匹配
 				if !expectCol.IsRequired && actualCol.DefaultValue == "NULL" {
 					isDefaultMatch = true
 				}
-				// 子场景 1.2：非空字段 → 实际无默认值（"" 或 "NULL"）均视为匹配
-				// 解释：MySQL 中非空无默认值字段，COLUMN_DEFAULT 可能为 NULL 字符串，代表必须传值
+				// 非空字段 → 实际无默认值（"" 或 "NULL"）均视为匹配
 				if expectCol.IsRequired && (actualCol.DefaultValue == "" || actualCol.DefaultValue == "NULL") {
 					isDefaultMatch = true
 				}
-			// 场景 2：预期有默认值 → 严格匹配
+			// 场景 2：预期有默认值 → 严格比对
 			default:
-				isDefaultMatch = (actualCol.DefaultValue == expectCol.DefaultValue)
+				isDefaultMatch = actualCol.DefaultValue == expectCol.DefaultValue
 			}
 		}
 		if !isDefaultMatch {
-			errMsg = append(errMsg, fmt.Sprintf("默认值不匹配（预期：%q，实际：%q）", expectCol.DefaultValue, actualCol.DefaultValue))
+			diff = append(diff, fmt.Sprintf("默认值不匹配（预期：%q，实际：%q）", expectCol.DefaultValue, actualCol.DefaultValue))
 		}
 
-		// 属性不匹配 → Panic
-		if len(errMsg) > 0 {
-			panic(fmt.Sprintf("表[%s]字段[%s]属性不匹配：%s", tableName, expectCol.ColumnName, strings.Join(errMsg, "；")))
+		if len(diff) > 0 {
+			problems = append(problems, fmt.Sprintf("字段[%s]：%s", expectCol.ColumnName, strings.Join(diff, "；")))
 		}
 	}
 
-	// log.Printf("表[%s]结构完全符合预期", tableName)
+	return problems
 }
 
 // 辅助函数：检查表是否存在
@@ -683,11 +538,21 @@ func checkTableExists(tableName string) (bool, error) {
 	return count > 0, nil
 }
 
-// ---------------------- 7. 主函数 ----------------------
+// ---------------------- 6. 主函数 ----------------------
+
+// CheckSqlStructure 启动时把所有预期表与实际库比对一遍：
+// 汇总全部差异后统一打日志再 panic，便于部署时一次看完整问题清单。
+// 程序不做建表/加列/改表，差异必须由部署 SQL 解决。
 func CheckSqlStructure() {
-	// 遍历所有表规则，执行校验+修复
+	var total int
 	for _, tableRule := range expectTableRules {
-		// log.Printf("\n========== 开始处理表：%s ==========", tableRule.TableName)
-		CheckAndFixTableStructure(tableRule)
+		for _, p := range checkTableStructure(tableRule) {
+			total++
+			log.Printf("ERROR 表结构不符合预期 | 表=%s | %s", tableRule.TableName, p)
+		}
+	}
+
+	if total > 0 {
+		panic(fmt.Sprintf("数据库结构校验未通过：共 %d 处差异（详见上方 ERROR 日志；请确认部署库结构与 expectTableRules 一致）", total))
 	}
 }

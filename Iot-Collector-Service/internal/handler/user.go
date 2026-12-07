@@ -10,10 +10,36 @@ import (
 	"collector/internal/repo/mysql"
 	"collector/pkg/conv"
 	"collector/pkg/security"
+	"errors"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 )
+
+// parseExpireAt 解析前端提交的到期时间，统一按“服务端本地墙钟”落库：
+//   - 空串 / "null"：返回零值，落库 NULL，表示永不过期；
+//   - "2006-01-02T15:04:05"（日期选择器原样值，不带时区）：按 time.Local 解释；
+//   - RFC3339（带 Z 或 +08:00，兼容旧前端）：解析为瞬间后转 time.Local。
+//
+// 不用 time.Time 直接接收的原因：它强制要求 RFC3339 偏移，前端只能先 toISOString()，
+// 一旦浏览器时区与服务端不一致，落库值就会整体偏移（典型表现是差 8 小时）。
+func parseExpireAt(s string) (time.Time, error) {
+	s = strings.TrimSpace(s)
+	if s == "" || s == "null" {
+		return time.Time{}, nil
+	}
+	for _, layout := range []string{"2006-01-02T15:04:05", "2006-01-02 15:04:05"} {
+		if t, err := time.ParseInLocation(layout, s, time.Local); err == nil {
+			return t, nil
+		}
+	}
+	t, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		return time.Time{}, errors.New("到期时间格式不对，应为 YYYY-MM-DDTHH:mm:ss")
+	}
+	return t.In(time.Local), nil
+}
 
 // userQueryRequest 列表/计数入参
 type userQueryRequest struct {
@@ -24,9 +50,9 @@ type userQueryRequest struct {
 // userAddRequest 新增登录用户入参（前端新增表单会全量提交各字段）
 type userAddRequest struct {
 	AccessKey       string        `json:"access_key"`
-	Password        string        `json:"password"` // 明文，服务端 bcrypt（登录用户必填）
-	Enable          int           `json:"enable"`   // 1=启用 0=禁用（前端总是显式传递）
-	ExpireAt        time.Time     `json:"expire_at"`
+	Password        string        `json:"password"`          // 明文，服务端 bcrypt（登录用户必填）
+	Enable          int           `json:"enable"`            // 1=启用 0=禁用（前端总是显式传递）
+	ExpireAt        string        `json:"expire_at"`         // "YYYY-MM-DDTHH:mm:ss" 本地墙钟，原样落库；空/null=永不过期；兼容 RFC3339
 	AccessTokenTTL  conv.Duration `json:"access_token_ttl"`  // duration 字符串，如 "15m0s"；空=默认
 	RefreshTokenTTL conv.Duration `json:"refresh_token_ttl"` // duration 字符串，如 "168h0m0s"；空=默认
 }
@@ -36,7 +62,7 @@ type userUpdateRequest struct {
 	AccessKey       string        `json:"access_key"`
 	Password        string        `json:"password"`         // 非空则重设密码哈希；空=保持原值
 	Enable          int           `json:"enable"`           // 1=启用 0=禁用
-	ExpireAt        time.Time     `json:"expire_at"`        // 零值/null=永不过期（前端清空即置为永不过期）
+	ExpireAt        string        `json:"expire_at"`        // "YYYY-MM-DDTHH:mm:ss" 本地墙钟；空/null=永不过期（前端清空即置为永不过期）
 	AccessTokenTTL  conv.Duration `json:"access_token_ttl"` // duration 字符串；空/0=保持原值
 	RefreshTokenTTL conv.Duration `json:"refresh_token_ttl"`
 }
@@ -107,11 +133,17 @@ func api_user_add(ctx *gin.Context) {
 		return
 	}
 
+	expire, err := parseExpireAt(req.ExpireAt)
+	if err != nil {
+		ctx.Set("Response", []any{417, err.Error()})
+		return
+	}
+
 	cfg := mysql.User_Add_type{
 		Access_Key:        req.AccessKey,
 		Login_Pwd_Hash:    hashed,
 		Enable:            req.Enable,
-		Expire_At:         req.ExpireAt,
+		Expire_At:         expire,
 		Access_Token_TTL:  req.AccessTokenTTL,
 		Refresh_Token_TTL: req.RefreshTokenTTL,
 	}
@@ -124,7 +156,7 @@ func api_user_add(ctx *gin.Context) {
 		"table":             "user_account",
 		"access_key":        req.AccessKey,
 		"enable":            req.Enable,
-		"expire_at":         req.ExpireAt,
+		"expire_at":         expire,
 		"access_token_ttl":  req.AccessTokenTTL,
 		"refresh_token_ttl": req.RefreshTokenTTL,
 	})
@@ -172,7 +204,11 @@ func api_user_update(ctx *gin.Context) {
 	}
 
 	// 到期时间：前端清空（null）即置为永不过期（零值→落库 NULL）
-	expire := req.ExpireAt
+	expire, err := parseExpireAt(req.ExpireAt)
+	if err != nil {
+		ctx.Set("Response", []any{417, err.Error()})
+		return
+	}
 
 	// 时效：0 保持原值
 	accessTTL := req.AccessTokenTTL

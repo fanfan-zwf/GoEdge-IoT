@@ -2,7 +2,7 @@
 
 上级文档：[前端总览 README](../../README.md)
 
-本目录是与后端 `Iot-Collector-Service` 通信的唯一入口。**所有请求都必须复用 `config.ts` 里的全局 `http` 实例**，不要再 `axios.create` 第二个实例，否则会丢失 baseURL 动态解析、Bearer 注入与 401 自动刷新。
+本目录是与后端 `Iot-Collector-Service` 通信的唯一入口。**所有请求都必须复用 `config.ts` 里的全局 `http` 实例**，不要再 `axios.create` 第二个实例，否则会丢失 baseURL 动态解析、访问令牌注入与 401 自动刷新。
 
 ## 一、文件清单
 
@@ -16,7 +16,7 @@
 ## 二、⚠️ 最容易踩的坑
 
 1. **只有一个 http 实例**：`config.ts:44` 的 `export const http` 是全局单例，`timeout:10000`，`baseURL` 在**请求拦截器里每次动态解析**（`resolveBaseURL()`），因此新增接口直接 `http.post/get`，切勿自带 baseURL。
-2. **鉴权接口免注入 token**：`AUTH_FREE_PATHS = ["/auth/login","/auth/refresh-token"]`，`isAuthUrl()` 命中的请求不注入 Bearer、也不触发 401 刷新（否则会死循环）。
+2. **鉴权接口免注入 token**：`AUTH_FREE_PATHS = ["/auth/login","/auth/refresh-token"]`，`isAuthUrl()` 命中的请求不注入访问令牌头、也不触发 401 刷新（否则会死循环）；刷新令牌单独放 `F-IotCollector-refreshToken` 请求头。
 3. **401 单飞刷新 + 重放一次**：并发 401 时 `refreshPromise` 只发一次刷新请求（`config.ts:80`），其余等待同一 Promise；刷新成功后带新 token 重放原请求（`_retry` 标记保证只重放一次）；**刷新失败会真正登出**（动态 `import("@/store/modules/user")` 调 `logOut()`），而不是只弹提示。
 4. **响应信封解包**：后端统一返回 `{Code,Msg,Data,Timestamp}`。响应拦截器里 `Code∈[200,300)` 直接返回整个 `res`（**注意是 `res` 不是 `res.Data`**，业务层自己取 `.Data`）；其余 code 按区间弹 success/info/warning/error 消息并 `reject`。
 5. **blob 透传**：`responseType==="blob"`（导出 Excel）时**不走信封解包**，直接返回完整 response。后端异常可能以 `200 + application/json` 返回，`exportConfig` 里按 MIME 兜底识别并弹 `Msg`。
@@ -46,14 +46,14 @@
 | `userApi` | `/config/user/*` | 登录账号管理（密码仅新增/改密提交，列表不回传） |
 | `apiKeyApi` | `/config/apikey/*` | AK/SK 接口账号（`secret_key` 仅新增/resetSecret 一次性返回） |
 | `rbacApi` | `/config/rbac/*` | role/perm + rolePerms/subjectRoles/subjectPerms（role_type/subject_type：1=业务 2=API） |
-| `exportConfig(type)` | `/config/export` | 带鉴权的 axios(blob) 下载（浏览器 `window.open` 无法带 Authorization 头） |
+| `exportConfig(type)` | `/config/export` | 带鉴权的 axios(blob) 下载（浏览器 `window.open` 无法带自定义请求头） |
 | `importConfig(file)` | `/config/import` | multipart 上传 Excel |
 
 ## 四、请求生命周期
 
 ```
 业务调用 configApi.xxx → http.post(url, params)
-  │ 请求拦截器: config.baseURL = resolveBaseURL(); 非鉴权 URL 注入 Bearer access_token
+  │ 请求拦截器: config.baseURL = resolveBaseURL(); 非鉴权 URL 注入 F-IotCollector-accountToken 访问令牌
   ▼
 后端 → 响应拦截器
   ├─ blob?      → 原样透传

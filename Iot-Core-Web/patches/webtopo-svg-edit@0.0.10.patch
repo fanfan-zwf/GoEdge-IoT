@@ -1,0 +1,749 @@
+diff --git a/dist/webtopo-svg-edit.es.js b/dist/webtopo-svg-edit.es.js
+index 6d43c7179edf8efe7513bfcbdff4b88455734a08..5d5a07fc9f1ac5f3f9bf990c775a5a79c51544ce 100644
+--- a/dist/webtopo-svg-edit.es.js
++++ b/dist/webtopo-svg-edit.es.js
+@@ -53477,8 +53477,11 @@
+   return JSON.parse(JSON.stringify(object4));
+ };
+ const setSvgActualInfo = (done_json) => {
+-  const queryBbox = document.querySelector(`#${done_json.id}`);
+-  const rectBBox = document.querySelector(`#rect${done_json.id}`);
++  // scada-patch: 图元 id 是中文 uid（如“离心泵-1”），拼进 CSS 选择器后
++  // querySelector 会抛 SyntaxError（数字开头/含特殊字符时），整段回填直接中断，
++  // actual_bound 就永远留在全 0。getElementById 不做选择器解析，任意 id 都安全。
++  const queryBbox = document.getElementById(done_json.id);
++  const rectBBox = document.getElementById(`rect${done_json.id}`);
+   if (queryBbox) {
+     let x2 = 0, y2 = 0, width = 0, height = 0;
+     if (done_json.type !== EDoneJsonType.Vue) {
+@@ -53492,7 +53495,7 @@
+       height = height === 0 ? 100 : height;
+       x2 = 50 - width / 2;
+       y2 = 50 - height / 2;
+-      const foreignObjectBox = document.querySelector(`#foreign-object${done_json.id}`);
++      const foreignObjectBox = document.getElementById(`foreign-object${done_json.id}`);
+       if (foreignObjectBox && foreignObjectBox.getAttribute("x") === "0" && foreignObjectBox.getAttribute("y") === "0" && foreignObjectBox.getAttribute("width") === "0" && foreignObjectBox.getAttribute("height") === "0") {
+         foreignObjectBox.setAttribute("x", x2.toString());
+         foreignObjectBox.setAttribute("y", y2.toString());
+@@ -53569,6 +53572,195 @@
+     br: calculateRotatedPointCoordinate(item.point_coordinate.br, { x: item.x, y: item.y }, item.rotate)
+   };
+ };
++// scada-patch: props 的键是语义键（strokeWidth / lineType / alignX），
++// 直接透传到 SVG 上是无效属性名，编辑态改什么都没反应。这张表与导出的
++// svgAttrsOf 同源：business 键跳过、expand 键展开、其余按 attr 改名。
++const SCADA_PROP_ATTR = {
++  stroke: "stroke",
++  fill: "fill",
++  strokeLinecap: "stroke-linecap",
++  opacity: "opacity",
++  fontSize: "font-size",
++  fontFamily: "font-family",
++  alignX: "text-anchor"
++  // alignY 不进属性表：垂直对齐由 scadaTextMarkup 折算成基线坐标（见 SCADA_PROP_SKIP）
++};
++const SCADA_PROP_SKIP = { diag: 1, points: 1, rx: 1, text: 1, perm: 1, alignY: 1 };
++const SCADA_DASH = { dashed: "8 4", dotted: "2 3", dashdot: "10 4 2 4" };
++const scadaPropAttrs = (key2, val) => {
++  if (SCADA_PROP_SKIP[key2]) return null;
++  if (key2 === "lineType") {
++    const scadaDash = val === "solid" ? "" : SCADA_DASH[String(val)] || "";
++    return scadaDash ? [["stroke-dasharray", scadaDash]] : [];
++  }
++  if (key2 === "bold") return [["font-weight", val ? "700" : "normal"]];
++  if (key2 === "italic") return [["font-style", val ? "italic" : "normal"]];
++  if (key2 === "underline") return [["text-decoration", val ? "underline" : "none"]];
++  if (key2 === "textDir") return val === "v" ? [["writing-mode", "vertical-rl"]] : [];
++  const scadaName = SCADA_PROP_ATTR[key2];
++  if (scadaName) return [[scadaName, val]];
++  return [[key2, val]];
++};
++// scada-patch: 标准对象（直线/折线/多边形/矩形/圆/椭圆）在画布上直接画原生元素。
++// 顶点、对角线、圆角这些 per-instance 几何写不进共享 <symbol>——<use> 上的属性
++// 穿不过去、只能被继承——画原生元素才能保证编辑所见 = 导出所得。复合图元仍走 <use>。
++const SCADA_INLINE_NAMES = {
++  "scada-line": 1,
++  "scada-polyline": 1,
++  "scada-polygon": 1,
++  "scada-rect": 1,
++  "scada-circle": 1,
++  "scada-ellipse": 1
++};
++const scadaNum = (val, def) => {
++  const num = Number(val);
++  return Number.isFinite(num) ? num : def;
++};
++const scadaInlineMarkup = (item) => {
++  if (!item || !SCADA_INLINE_NAMES[item.name]) return null;
++  const read = (propKey) => {
++    const raw = item.props && item.props[propKey];
++    return raw ? raw.val : undefined;
++  };
++  if (item.name === "scada-line") {
++    const ends = {
++      "tl-br": [0, 0, 100, 100],
++      "tr-bl": [100, 0, 0, 100],
++      "bl-tr": [0, 100, 100, 0],
++      "br-tl": [100, 100, 0, 0]
++    };
++    const end = ends[String(read("diag") || "tl-br")] || ends["tl-br"];
++    return `<line x1="${end[0]}" y1="${end[1]}" x2="${end[2]}" y2="${end[3]}"/>`;
++  }
++  if (item.name === "scada-polyline" || item.name === "scada-polygon") {
++    let pts = read("points");
++    if (typeof pts === "string") {
++      try {
++        pts = JSON.parse(pts);
++      } catch (err) {
++        pts = null;
++      }
++    }
++    if (!Array.isArray(pts) || pts.length < 2) return null;
++    const data = pts.map((pt) => `${scadaNum(pt && pt[0], 0)},${scadaNum(pt && pt[1], 0)}`).join(" ");
++    return item.name === "scada-polyline" ? `<polyline points="${data}"/>` : `<polygon points="${data}"/>`;
++  }
++  if (item.name === "scada-rect") {
++    const radius = Math.max(0, scadaNum(read("rx"), 0));
++    const scadaBoxSx = Math.abs(scadaNum(item.scale_x, 1)) || 1;
++    const scadaBoxSy = Math.abs(scadaNum(item.scale_y, 1)) || 1;
++    const round = radius > 0 ? ` rx="${radius / scadaBoxSx}" ry="${radius / scadaBoxSy}"` : "";
++    return `<rect x="0" y="0" width="100" height="100"${round}/>`;
++  }
++  if (item.name === "scada-circle") return `<circle cx="50" cy="50" r="50"/>`;
++  return `<ellipse cx="50" cy="50" rx="50" ry="50"/>`;
++};
++// scada-patch: 静态文本画原生 <text>——字号锁定，缩放只改框和锚点。
++// 位置按缩放后的包围盒算（c + s·(p-c)），与导出的 textMarkup 同一套公式；
++// 其余 CustomSvg（第三方 Vue 组件）仍走动态组件。
++// 文本图元有两种来源：图元库的 scada-text，和编辑器自带的 custom-svg-text
++//（组件 name/tag 都叫这个）。判断必须兼容两者，否则从自带面板拖的文本会漏
++// 走动态组件分支，被外层 scale 拉伸变形——这正是"调整长宽字变形状"的来源。
++const scadaIsText = (item) =>
++  !!item && (item.name === "scada-text" || item.name === "custom-svg-text" || item.tag === "custom-svg-text");
++const scadaFmt = (n) => {
++  if (!Number.isFinite(n)) return "0";
++  return String(Math.round(n * 1000) / 1000);
++};
++const scadaEscapeText = (val) =>
++  String(val)
++    .replace(/&/g, "&amp;")
++    .replace(/</g, "&lt;")
++    .replace(/>/g, "&gt;")
++    .replace(/"/g, "&quot;")
++    .replace(/'/g, "&#39;");
++const scadaReadProp = (item, key, def) => {
++  const raw = item.props && item.props[key];
++  const val = raw ? raw.val : undefined;
++  return val === undefined || val === null ? def : val;
++};
++const scadaTextMarkup = (item) => {
++  const box = item.actual_bound || {};
++  const bx = scadaNum(box.x, 0);
++  const by = scadaNum(box.y, 0);
++  const bw = scadaNum(box.width, 100) || 100;
++  const bh = scadaNum(box.height, 100) || 100;
++  const cx = bx + bw / 2;
++  const cy = by + bh / 2;
++  const sx = Math.abs(scadaNum(item.scale_x, 1)) || 1;
++  const sy = Math.abs(scadaNum(item.scale_y, 1)) || 1;
++  const mapX = (pos) => cx + (pos - cx) * sx;
++  const mapY = (pos) => cy + (pos - cy) * sy;
++  const alignX = String(scadaReadProp(item, "alignX", "middle"));
++  const alignY = String(scadaReadProp(item, "alignY", "central"));
++  // 锚点跟着缩放后的包围盒走：start/middle/end 落在左/中/右——改对齐一定贴着控制框
++  const tx = alignX === "start" ? mapX(bx) : alignX === "end" ? mapX(bx + bw) : mapX(cx);
++  const scadaAnchor = alignX === "start" ? "start" : alignX === "end" ? "end" : "middle";
++  // 字号锁定：缩放只改框和锚点，字的大小/字体样式永远保持属性面板里填的值
++  const size = scadaNum(scadaReadProp(item, "fontSize", 16), 16);
++  // 垂直对齐自己算基线：dominant-baseline 从父级继承在 Chrome 上不可靠。
++  // 基线距字顶约 0.85em、距字底约 0.15em，居中时下移 0.36em
++  const ty =
++    alignY === "hanging"
++      ? mapY(by) + size * 0.85
++      : alignY === "auto"
++        ? mapY(by + bh) - size * 0.15
++        : mapY(cy) + size * 0.36;
++  // scada-patch: paint-order=stroke 先描边再填字——边框色只往字形外侧扩，字身保持
++  // 填充色。不写的话 1px 描边会吃进笔画里，看起来像“文字颜色变成了边框色”。
++  return `<text x="${scadaFmt(tx)}" y="${scadaFmt(ty)}" text-anchor="${scadaAnchor}" font-size="${scadaFmt(size)}" paint-order="stroke" stroke-linejoin="round">${scadaEscapeText(scadaReadProp(item, "text", ""))}</text>`;
++};
++const scadaTextVNode = (item) => {
++  const attrs = prosToVBind(item);
++  const markup = scadaTextMarkup(item);
++  openBlock();
++  return createElementBlock("g", mergeProps({
++    key: 2,
++    id: item.id,
++    innerHTML: markup
++  }, attrs), null, 16, ["innerHTML", "id"]);
++};
++const scadaCustomVNode = (item) => {
++  if (scadaIsText(item)) return scadaTextVNode(item);
++  const box = item.actual_bound || {};
++  const cx = scadaNum(box.x, 0) + scadaNum(box.width, 100) / 2;
++  const cy = scadaNum(box.y, 0) + scadaNum(box.height, 100) / 2;
++  const sx = scadaNum(item.scale_x, 1);
++  const sy = scadaNum(item.scale_y, 1);
++  openBlock();
++  return createBlock(resolveDynamicComponent(item.tag), mergeProps({ key: 2 }, prosToVBind(item), {
++    width: "100",
++    height: "100",
++    id: item.id,
++    transform: `translate(${cx},${cy}) scale(${sx},${sy}) translate(${-cx},${-cy})`
++  }), null, 16, ["id", "transform"]);
++};
++const scadaFileVNode = (item) => {
++  // scada-patch: 文本图元兜底——类型字段被标成 File 时同样画原生 <text>，
++  // 绝不能落到下面的 <use> + scale 分支，否则字形又会被拉伸
++  if (scadaIsText(item)) return scadaTextVNode(item);
++  const attrs = prosToVBind(item);
++  const bound = item.actual_bound || {};
++  const centerX = scadaNum(bound.x, 0) + scadaNum(bound.width, 100) / 2;
++  const centerY = scadaNum(bound.y, 0) + scadaNum(bound.height, 100) / 2;
++  const transform = `translate(${centerX},${centerY}) scale(${scadaNum(item.scale_x, 1)},${scadaNum(item.scale_y, 1)}) translate(${-centerX},${-centerY})`;
++  const markup = scadaInlineMarkup(item);
++  openBlock();
++  if (markup === null) {
++    return createElementBlock("use", mergeProps({
++      key: 1,
++      "xlink:href": `#svg-${item.name}`,
++      width: "100",
++      height: "100",
++      id: item.id
++    }, attrs, { transform }), null, 16, ["xlink:href", "id", "transform"]);
++  }
++  return createElementBlock("g", mergeProps({
++    key: 1,
++    id: item.id,
++    innerHTML: markup
++  }, attrs, { transform }), null, 16, ["innerHTML", "id", "transform"]);
++};
+ const prosToVBind = (item) => {
+   var _a2, _b2, _c2, _d;
+   let temp = {};
+@@ -53587,7 +53779,51 @@
+     }
+   }
+   for (const key2 in item.props) {
+-    temp = { ...temp, ...{ [key2]: item.props[key2].val } };
++    const scadaRaw = item.props[key2];
++    const scadaVal = scadaRaw ? scadaRaw.val : undefined;
++    if (scadaVal === undefined || scadaVal === null) continue;
++    // scada-patch: 文本图元已经改成画原生 <text>（字号折算缩放、不拉伸字形），
++    // 和文件图元一样要换成 SVG 属性名；其余非 File 类型（第三方 CustomSvg /
++    // Vue / foreignObject）保留它们声明的 prop 名，别把组件认的键改掉。
++    if (item.type !== "File" && !scadaIsText(item)) {
++      if (item.type !== "CustomSvg") {
++        temp[key2] = scadaVal;
++        continue;
++      }
++      if (key2 === "text" || key2 === "fontFamily" || key2 === "fontSize" || key2 === "fill") {
++        temp[key2] = scadaVal;
++        continue;
++      }
++      if (key2 === "strokeWidth") {
++        const scadaTsx = Math.abs(Number(item.scale_x) || 1) || 1;
++        const scadaTsy = Math.abs(Number(item.scale_y) || 1) || 1;
++        temp["stroke-width"] = String((Number(scadaVal) || 0) / (Math.sqrt(scadaTsx * scadaTsy) || 1));
++        continue;
++      }
++      const scadaTextAttrs = scadaPropAttrs(key2, scadaVal);
++      if (!scadaTextAttrs) continue;
++      for (let scadaTi = 0; scadaTi < scadaTextAttrs.length; scadaTi += 1) {
++        temp[scadaTextAttrs[scadaTi][0]] = scadaTextAttrs[scadaTi][1];
++      }
++      continue;
++    }
++    if (key2 === "strokeWidth") {
++      if (scadaIsText(item)) {
++        // 文本不整体缩放（缩放折算进字号），线宽保持用户填的值
++        temp["stroke-width"] = String(Number(scadaVal) || 0);
++        continue;
++      }
++      // 描边会被 symbol 外那层 scale 一起拉伸，先除掉，屏幕上才是填进去的值
++      const scadaSx2 = Math.abs(Number(item.scale_x) || 1) || 1;
++      const scadaSy2 = Math.abs(Number(item.scale_y) || 1) || 1;
++      temp["stroke-width"] = String((Number(scadaVal) || 0) / (Math.sqrt(scadaSx2 * scadaSy2) || 1));
++      continue;
++    }
++    const scadaAttrs = scadaPropAttrs(key2, scadaVal);
++    if (!scadaAttrs) continue;
++    for (let scadaI = 0; scadaI < scadaAttrs.length; scadaI += 1) {
++      temp[scadaAttrs[scadaI][0]] = scadaAttrs[scadaI][1];
++    }
+   }
+   return temp;
+ };
+@@ -54436,7 +54672,32 @@
+     }));
+     const globalStore = useGlobalStore();
+     const svgEditLayoutStore = useSvgEditLayoutStore();
+-    const offset = ref(4);
++    const configStore = useConfigStore();
++    // scada-patch: 同 center-panel，缩放/旋转控制点先把屏幕坐标换算成设计坐标。
++    // position_center 相对画布 svg 左上角，clientX/Y 是视口坐标，必须先减掉画布
++    // 在页面里的位置，否则这段固定偏移会被缩放逻辑当成鼠标位移，一动就放很大。
++    let canvasOrigin = { x: 0, y: 0 };
++    const syncCanvasOrigin = (domEvent) => {
++      const el = domEvent && domEvent.currentTarget;
++      const svgEl = el && (el.ownerSVGElement || (el.closest && el.closest("svg")));
++      if (!svgEl || !svgEl.getBoundingClientRect) return;
++      const box = svgEl.getBoundingClientRect();
++      canvasOrigin = { x: box.left, y: box.top };
++    };
++    const toDesignPoint = (clientX, clientY) => {
++      const svgConfig = configStore.svg;
++      const scadaScale = Number(svgConfig.scale) || 1;
++      const pc = svgConfig.position_center || { x: 0, y: 0 };
++      const co = svgEditLayoutStore.center_offset || { x: 0, y: 0 };
++      return {
++        x: (clientX - canvasOrigin.x - co.x - pc.x) / scadaScale,
++        y: (clientY - canvasOrigin.y - co.y - pc.y) / scadaScale
++      };
++    };
++    const offset = computed(() => 4 / (Number(configStore.svg.scale) || 1));
++    // scada-patch: 控制点按屏幕尺寸恒定。8px 手柄在 fit 到 0.6 的视图里只剩 5px，
++    // 放大缩小都点不准，实际尺寸按 scale 反比放大，屏幕上恒为 8px。
++    const handleSize = computed(() => 8 / (Number(configStore.svg.scale) || 1));
+     const fill = ref("#4F80FF");
+     const angle_to_cursor = [
+       { start: 338, end: 23, cursor: "nw", type: EScaleInfoType.TopLeft },
+@@ -54449,19 +54710,30 @@
+       { start: 158, end: 203, cursor: "se", type: EScaleInfoType.BottomRight }
+     ];
+     const onHandleMouseDown = (type4, e2) => {
+-      console.log("onHandleMouseDown", e2);
+       const { clientX, clientY } = e2;
+       e2.stopPropagation();
++      syncCanvasOrigin(e2);
+       globalStore.intention = EGlobalStoreIntention.Zoom;
++      // scada-patch: 原来拿 clientX - center_offset（屏幕坐标）跟 symmetric_point
++      //（设计坐标）混算，scale≠1 时一按控制点图元就跳；统一换成设计坐标。
++      const handlePoint = toDesignPoint(clientX, clientY);
+       globalStore.setMouseInfo({
+         state: EMouseInfoState.Down,
+-        position_x: clientX - svgEditLayoutStore.center_offset.x,
+-        position_y: clientY - svgEditLayoutStore.center_offset.y,
+-        now_position_x: clientX - svgEditLayoutStore.center_offset.x,
+-        now_position_y: clientY - svgEditLayoutStore.center_offset.y,
++        position_x: handlePoint.x,
++        position_y: handlePoint.y,
++        now_position_x: handlePoint.x,
++        now_position_y: handlePoint.y,
+         new_position_x: 0,
+         new_position_y: 0
+       });
++      // scada-patch: 对称点要以真实包围盒中心为基准。client 只在创建图元时写入，
++      // 拖动过之后就停在老位置了，拿它算对称点一按控制点就成倍跳；item.x/y 是渲染源，
++      // 永远是当前值，加上 actual_bound 的中心偏移就是包围盒中心。中心在按下瞬间锁定，
++      // 拖动过程中不再跟随 item.x 变化。
++      const zoomCenterPoint = {
++        x: props.itemInfo.x + props.itemInfo.actual_bound.x + props.itemInfo.actual_bound.width / 2,
++        y: props.itemInfo.y + props.itemInfo.actual_bound.y + props.itemInfo.actual_bound.height / 2
++      };
+       globalStore.setScaleInfo({
+         type: type4,
+         scale_times: {
+@@ -54472,25 +54744,33 @@
+           x: props.itemInfo.x,
+           y: props.itemInfo.y
+         },
++        center_point: zoomCenterPoint,
+         symmetric_point: {
+-          x: props.itemInfo.client.x + Math.abs(clientX - svgEditLayoutStore.center_offset.x - props.itemInfo.client.x) * (clientX - svgEditLayoutStore.center_offset.x < props.itemInfo.client.x ? 1 : -1),
+-          y: props.itemInfo.client.y + Math.abs(clientY - svgEditLayoutStore.center_offset.y - props.itemInfo.client.y) * (clientY - svgEditLayoutStore.center_offset.y < props.itemInfo.client.y ? 1 : -1)
++          x: 2 * zoomCenterPoint.x - handlePoint.x,
++          y: 2 * zoomCenterPoint.y - handlePoint.y
+         }
+       });
+     };
+     const onRotateCircleMouseDown = (e2) => {
+       const { clientX, clientY } = e2;
+       e2.stopPropagation();
++      syncCanvasOrigin(e2);
+       globalStore.intention = EGlobalStoreIntention.Rotate;
+       globalStore.rotate_info = {
+-        angle: props.itemInfo.rotate
++        angle: props.itemInfo.rotate,
++        // scada-patch: 旋转中心也按渲染源锁定，不用可能过期的 client
++        center_point: {
++          x: props.itemInfo.x + props.itemInfo.actual_bound.x + props.itemInfo.actual_bound.width / 2,
++          y: props.itemInfo.y + props.itemInfo.actual_bound.y + props.itemInfo.actual_bound.height / 2
++        }
+       };
++      const rotatePoint = toDesignPoint(clientX, clientY);
+       globalStore.setMouseInfo({
+         state: EMouseInfoState.Down,
+-        position_x: clientX - svgEditLayoutStore.center_offset.x,
+-        position_y: clientY - svgEditLayoutStore.center_offset.y,
+-        now_position_x: clientX - svgEditLayoutStore.center_offset.x,
+-        now_position_y: clientY - svgEditLayoutStore.center_offset.y,
++        position_x: rotatePoint.x,
++        position_y: rotatePoint.y,
++        now_position_x: rotatePoint.x,
++        now_position_y: rotatePoint.y,
+         new_position_x: 0,
+         new_position_y: 0
+       });
+@@ -54513,8 +54793,8 @@
+       return openBlock(), createElementBlock("g", _hoisted_1$a, [
+         createElementVNode("rect", {
+           id: "resize_tl",
+-          width: "8",
+-          height: "8",
++          width: handleSize.value,
++          height: handleSize.value,
+           fill: fill.value,
+           style: normalizeStyle$1({ cursor: getCursor(0).cursor, "vector-effect": "non-scaling-stroke" }),
+           "pointer-events": "all",
+@@ -54539,8 +54819,8 @@
+         }, null, 12, _hoisted_4$9),
+         createElementVNode("rect", {
+           id: "resize_tc",
+-          width: "8",
+-          height: "8",
++          width: handleSize.value,
++          height: handleSize.value,
+           fill: fill.value,
+           style: normalizeStyle$1({ cursor: getCursor(45).cursor, "vector-effect": "non-scaling-stroke" }),
+           "pointer-events": "all",
+@@ -54551,8 +54831,8 @@
+         }, null, 44, _hoisted_5$5),
+         createElementVNode("rect", {
+           id: "resize_tr",
+-          width: "8",
+-          height: "8",
++          width: handleSize.value,
++          height: handleSize.value,
+           fill: fill.value,
+           style: normalizeStyle$1({ cursor: getCursor(90).cursor, "vector-effect": "non-scaling-stroke" }),
+           "pointer-events": "all",
+@@ -54563,8 +54843,8 @@
+         }, null, 44, _hoisted_6$3),
+         createElementVNode("rect", {
+           id: "resize_l",
+-          width: "8",
+-          height: "8",
++          width: handleSize.value,
++          height: handleSize.value,
+           fill: fill.value,
+           style: normalizeStyle$1({ cursor: getCursor(315).cursor, "vector-effect": "non-scaling-stroke" }),
+           "pointer-events": "all",
+@@ -54575,8 +54855,8 @@
+         }, null, 44, _hoisted_7$2),
+         createElementVNode("rect", {
+           id: "resize_r",
+-          width: "8",
+-          height: "8",
++          width: handleSize.value,
++          height: handleSize.value,
+           fill: fill.value,
+           style: normalizeStyle$1({ cursor: getCursor(135).cursor, "vector-effect": "non-scaling-stroke" }),
+           "pointer-events": "all",
+@@ -54587,8 +54867,8 @@
+         }, null, 44, _hoisted_8$2),
+         createElementVNode("rect", {
+           id: "resize_bl",
+-          width: "8",
+-          height: "8",
++          width: handleSize.value,
++          height: handleSize.value,
+           fill: fill.value,
+           style: normalizeStyle$1({ cursor: getCursor(270).cursor, "vector-effect": "non-scaling-stroke" }),
+           "pointer-events": "all",
+@@ -54599,8 +54879,8 @@
+         }, null, 44, _hoisted_9$1),
+         createElementVNode("rect", {
+           id: "resize_bc",
+-          width: "8",
+-          height: "8",
++          width: handleSize.value,
++          height: handleSize.value,
+           fill: fill.value,
+           style: normalizeStyle$1({ cursor: getCursor(225).cursor, "vector-effect": "non-scaling-stroke" }),
+           "pointer-events": "all",
+@@ -54611,8 +54891,8 @@
+         }, null, 44, _hoisted_10$1),
+         createElementVNode("rect", {
+           id: "resize_br",
+-          width: "8",
+-          height: "8",
++          width: handleSize.value,
++          height: handleSize.value,
+           fill: fill.value,
+           style: normalizeStyle$1({ cursor: getCursor(180).cursor, "vector-effect": "non-scaling-stroke" }),
+           "pointer-events": "all",
+@@ -55164,6 +55444,20 @@
+     const configStore = useConfigStore();
+     const svgEditLayoutStore = useSvgEditLayoutStore();
+     const editPrivateStore = useEditPrivateStore();
++    // scada-patch: 画布外层 g 的变换是 translate(position_center + center_offset) scale(scale)，
++    // 上游把 clientX/clientY 直接当设计坐标用，只要缩放不是 1 或画布被平移过就算错。
++    // 另外 position_center 是相对画布 svg 左上角的，而 clientX/Y 是视口坐标，
++    // 中间还差着侧边栏/工具栏的距离（200~300px），不减掉这段缩放时会被算成尺寸变化。
++    const toDesignPoint = (clientX, clientY) => {
++      const svgConfig = configStore.svg;
++      const scadaScale = Number(svgConfig.scale) || 1;
++      const pc = svgConfig.position_center || { x: 0, y: 0 };
++      const co = svgEditLayoutStore.center_offset || { x: 0, y: 0 };
++      const host = canvasRef.value;
++      const svgEl = host && (host.tagName === "svg" ? host : host.querySelector && host.querySelector("svg"));
++      const box = (svgEl || host || {}).getBoundingClientRect ? (svgEl || host).getBoundingClientRect() : { left: 0, top: 0 };
++      return { x: (clientX - box.left - co.x - pc.x) / scadaScale, y: (clientY - box.top - co.y - pc.y) / scadaScale };
++    };
+     const contextMenuStore = useContextMenuStore();
+     const contextMenuRef = ref();
+     const canvasRef = ref();
+@@ -55261,10 +55555,11 @@
+       e2.stopPropagation();
+       globalStore.intention = EGlobalStoreIntention.Select;
+       globalStore.setHandleSvgInfo(select_item, index2);
++      const downPoint = toDesignPoint(e2.clientX, e2.clientY);
+       globalStore.setMouseInfo({
+         state: EMouseInfoState.Down,
+-        position_x: e2.clientX,
+-        position_y: e2.clientY,
++        position_x: downPoint.x,
++        position_y: downPoint.y,
+         now_position_x: select_item.x,
+         now_position_y: select_item.y,
+         new_position_x: select_item.x,
+@@ -55299,8 +55594,11 @@
+         return;
+       }
+       const { clientX, clientY } = e2;
+-      globalStore.mouse_info.new_position_x = globalStore.mouse_info.now_position_x + clientX - globalStore.mouse_info.position_x;
+-      globalStore.mouse_info.new_position_y = globalStore.mouse_info.now_position_y + clientY - globalStore.mouse_info.position_y;
++      // scada-patch: 外层 g 是 translate(pc + co) scale(scale)，上游直接拿 clientX/Y
++      // 当设计坐标用，视图缩放过就会错位；这里统一反算一次，各分支都只吃设计坐标
++      const designPoint = toDesignPoint(clientX, clientY);
++      globalStore.mouse_info.new_position_x = globalStore.mouse_info.now_position_x + designPoint.x - globalStore.mouse_info.position_x;
++      globalStore.mouse_info.new_position_y = globalStore.mouse_info.now_position_y + designPoint.y - globalStore.mouse_info.position_y;
+       if (((_a2 = globalStore.handle_svg_info) == null ? void 0 : _a2.info) && (globalStore.intention == EGlobalStoreIntention.Select || globalStore.intention == EGlobalStoreIntention.Move)) {
+         globalStore.handle_svg_info.info.x = globalStore.mouse_info.new_position_x;
+         globalStore.handle_svg_info.info.y = globalStore.mouse_info.new_position_y;
+@@ -55310,15 +55608,22 @@
+         };
+         globalStore.intention = EGlobalStoreIntention.Move;
+       } else if (globalStore.intention == EGlobalStoreIntention.MoveCanvas) {
+-        svgEditLayoutStore.center_offset.x = globalStore.mouse_info.new_position_x;
+-        svgEditLayoutStore.center_offset.y = globalStore.mouse_info.new_position_y;
++        // scada-patch: center_offset 存的是屏幕单位平移量，画布拖拽必须用屏幕增量，
++        // 不能跟着上面换成设计坐标的 new_position 走
++        svgEditLayoutStore.center_offset.x = globalStore.mouse_info.now_position_x + clientX - globalStore.mouse_info.position_x;
++        svgEditLayoutStore.center_offset.y = globalStore.mouse_info.now_position_y + clientY - globalStore.mouse_info.position_y;
+       } else if (globalStore.intention === EGlobalStoreIntention.Zoom) {
+         if (!globalStore.handle_svg_info) {
+           return;
+         }
+-        const curPositon = {
+-          x: e2.clientX - svgEditLayoutStore.center_offset.x,
+-          y: e2.clientY - svgEditLayoutStore.center_offset.y
++        const curPositon = designPoint;
++        // scada-patch: 缩放里当"旋转基准"和"尺寸基点"用的都是 bbox 中心，
++        // 上游当成 item.x/y 用了，我们的 bbox 从 0 开始，所以补上中心偏移。
++        const zoomItem = globalStore.handle_svg_info.info;
++        const zoomBound = zoomItem.actual_bound;
++        const zoomCenter = globalStore.scale_info.center_point || {
++          x: zoomItem.x + zoomBound.x + zoomBound.width / 2,
++          y: zoomItem.y + zoomBound.y + zoomBound.height / 2
+         };
+         let new_length = {
+           width: 0,
+@@ -55327,51 +55632,59 @@
+           is_old_height: false
+         };
+         if (globalStore.scale_info.type === EScaleInfoType.TopLeft) {
+-          new_length = calculateLeftTop(curPositon, globalStore.scale_info.symmetric_point, globalStore.handle_svg_info.info.rotate);
++          new_length = calculateLeftTop(curPositon, globalStore.scale_info.symmetric_point, zoomItem.rotate);
+         } else if (globalStore.scale_info.type === EScaleInfoType.TopRight) {
+-          new_length = calculateRightTop(curPositon, globalStore.scale_info.symmetric_point, globalStore.handle_svg_info.info.rotate);
++          new_length = calculateRightTop(curPositon, globalStore.scale_info.symmetric_point, zoomItem.rotate);
+         } else if (globalStore.scale_info.type === EScaleInfoType.BottomRight) {
+-          new_length = calculateRightBottom(curPositon, globalStore.scale_info.symmetric_point, globalStore.handle_svg_info.info.rotate);
++          new_length = calculateRightBottom(curPositon, globalStore.scale_info.symmetric_point, zoomItem.rotate);
+         } else if (globalStore.scale_info.type === EScaleInfoType.BottomLeft) {
+-          new_length = calculateLeftBottom(curPositon, globalStore.scale_info.symmetric_point, globalStore.handle_svg_info.info.rotate);
++          new_length = calculateLeftBottom(curPositon, globalStore.scale_info.symmetric_point, zoomItem.rotate);
+         } else if (globalStore.scale_info.type === EScaleInfoType.TopCenter) {
+-          new_length = calculateTop(curPositon, globalStore.scale_info.symmetric_point, globalStore.handle_svg_info.info.rotate, globalStore.handle_svg_info.info.client);
++          new_length = calculateTop(curPositon, globalStore.scale_info.symmetric_point, zoomItem.rotate, zoomCenter);
+         } else if (globalStore.scale_info.type === EScaleInfoType.Right) {
+-          new_length = calculateRight(curPositon, globalStore.scale_info.symmetric_point, globalStore.handle_svg_info.info.rotate, globalStore.handle_svg_info.info.client);
++          new_length = calculateRight(curPositon, globalStore.scale_info.symmetric_point, zoomItem.rotate, zoomCenter);
+         } else if (globalStore.scale_info.type === EScaleInfoType.BottomCenter) {
+-          new_length = calculateBottom(curPositon, globalStore.scale_info.symmetric_point, globalStore.handle_svg_info.info.rotate, globalStore.handle_svg_info.info.client);
++          new_length = calculateBottom(curPositon, globalStore.scale_info.symmetric_point, zoomItem.rotate, zoomCenter);
+         } else if (globalStore.scale_info.type === EScaleInfoType.Left) {
+-          new_length = calculateLeft(curPositon, globalStore.scale_info.symmetric_point, globalStore.handle_svg_info.info.rotate, globalStore.handle_svg_info.info.client);
++          new_length = calculateLeft(curPositon, globalStore.scale_info.symmetric_point, zoomItem.rotate, zoomCenter);
+         }
+-        if (globalStore.handle_svg_info && new_length.width > 0 && new_length.height > 0) {
+-          const scale_x = !new_length.is_old_width ? new_length.width / globalStore.handle_svg_info.info.actual_bound.width : 1;
+-          const scale_y = !new_length.is_old_height ? new_length.height / globalStore.handle_svg_info.info.actual_bound.height : 1;
++        if (new_length.width > 0 && new_length.height > 0) {
++          // 最小 2px：拖到 0 会让 scale 归零、控制点叠成一堆再也拖不回来
++          const scale_x = !new_length.is_old_width ? Math.max(2, new_length.width) / zoomBound.width : 1;
++          const scale_y = !new_length.is_old_height ? Math.max(2, new_length.height) / zoomBound.height : 1;
+           const newCenterPoint = getCenterPoint(curPositon, globalStore.scale_info.symmetric_point);
+           if (scale_x > 0 && globalStore.scale_info.type !== EScaleInfoType.TopCenter && globalStore.scale_info.type !== EScaleInfoType.BottomCenter) {
+-            globalStore.handle_svg_info.info.scale_x = scale_x;
+-            globalStore.handle_svg_info.info.x = getSvgNowPosition(globalStore.handle_svg_info.info.client.x, newCenterPoint.x, globalStore.scale_info.scale_item_info.x);
++            zoomItem.scale_x = scale_x;
++            // 渲染是绕 bbox 中心缩放的，item.x 只需让新中心落回 newCenterPoint
++            zoomItem.x = newCenterPoint.x - zoomBound.x - zoomBound.width / 2;
+           }
+           if (scale_y > 0 && globalStore.scale_info.type !== EScaleInfoType.Left && globalStore.scale_info.type !== EScaleInfoType.Right) {
+-            globalStore.handle_svg_info.info.scale_y = scale_y;
+-            globalStore.handle_svg_info.info.y = getSvgNowPosition(globalStore.handle_svg_info.info.client.y, newCenterPoint.y, globalStore.scale_info.scale_item_info.y);
++            zoomItem.scale_y = scale_y;
++            zoomItem.y = newCenterPoint.y - zoomBound.y - zoomBound.height / 2;
+           }
+         }
+       } else if (globalStore.intention === EGlobalStoreIntention.Rotate) {
+         if (!globalStore.handle_svg_info) {
+           return;
+         }
+-        const rotateDegreeBefore = Math.atan2(globalStore.mouse_info.position_y - globalStore.handle_svg_info.info.client.y, globalStore.mouse_info.position_x - globalStore.handle_svg_info.info.client.x) / (Math.PI / 180);
+-        const rotateDegreeAfter = Math.atan2(clientY - svgEditLayoutStore.center_offset.y - globalStore.handle_svg_info.info.client.y, clientX - svgEditLayoutStore.center_offset.x - globalStore.handle_svg_info.info.client.x) / (Math.PI / 180);
++        // scada-patch: 旋转绕 bbox 中心，中心在 mousedown 时按渲染源锁定
++        const rotateItem = globalStore.handle_svg_info.info;
++        const rotateCenter = globalStore.rotate_info.center_point || {
++          x: rotateItem.x + rotateItem.actual_bound.x + rotateItem.actual_bound.width / 2,
++          y: rotateItem.y + rotateItem.actual_bound.y + rotateItem.actual_bound.height / 2
++        };
++        const rotateDegreeBefore = Math.atan2(globalStore.mouse_info.position_y - rotateCenter.y, globalStore.mouse_info.position_x - rotateCenter.x) / (Math.PI / 180);
++        const rotateDegreeAfter = Math.atan2(designPoint.y - rotateCenter.y, designPoint.x - rotateCenter.x) / (Math.PI / 180);
+         globalStore.handle_svg_info.info.rotate = globalStore.rotate_info.angle + rotateDegreeAfter - rotateDegreeBefore;
+       } else if (globalStore.intention === EGlobalStoreIntention.Connection && globalStore.handle_svg_info) {
+         globalStore.handle_svg_info.info.props.point_position.val[((_b2 = globalStore.handle_svg_info) == null ? void 0 : _b2.info.props.point_position.val.length) - 1] = {
+-          x: getSvgNowPosition(globalStore.mouse_info.position_x, clientX, (_c2 = globalStore.handle_svg_info) == null ? void 0 : _c2.info.props.point_position.val[0].x),
+-          y: getSvgNowPosition(globalStore.mouse_info.position_y, clientY, (_d = globalStore.handle_svg_info) == null ? void 0 : _d.info.props.point_position.val[0].y)
++          x: getSvgNowPosition(globalStore.mouse_info.position_x, designPoint.x, (_c2 = globalStore.handle_svg_info) == null ? void 0 : _c2.info.props.point_position.val[0].x),
++          y: getSvgNowPosition(globalStore.mouse_info.position_y, designPoint.y, (_d = globalStore.handle_svg_info) == null ? void 0 : _d.info.props.point_position.val[0].y)
+         };
+       } else if (globalStore.intention === EGlobalStoreIntention.SetConnectionLineNode && globalStore.handle_svg_info) {
+         globalStore.handle_svg_info.info.props.point_position.val[globalStore.connection_line_node_info.point_index] = {
+-          x: getSvgNowPosition(globalStore.mouse_info.position_x, clientX, globalStore.connection_line_node_info.init_pos.x),
+-          y: getSvgNowPosition(globalStore.mouse_info.position_y, clientY, globalStore.connection_line_node_info.init_pos.y)
++          x: getSvgNowPosition(globalStore.mouse_info.position_x, designPoint.x, globalStore.connection_line_node_info.init_pos.x),
++          y: getSvgNowPosition(globalStore.mouse_info.position_y, designPoint.y, globalStore.connection_line_node_info.init_pos.y)
+         };
+       }
+     };
+@@ -55419,8 +55732,8 @@
+       if (globalStore.intention === EGlobalStoreIntention.Connection && globalStore.handle_svg_info) {
+         if (e2.button === 0) {
+           globalStore.handle_svg_info.info.props.point_position.val.push({
+-            x: getSvgNowPosition(globalStore.mouse_info.position_x, clientX, (_a2 = globalStore.handle_svg_info) == null ? void 0 : _a2.info.props.point_position.val[0].x),
+-            y: getSvgNowPosition(globalStore.mouse_info.position_y, clientY, (_b2 = globalStore.handle_svg_info) == null ? void 0 : _b2.info.props.point_position.val[0].y)
++            x: getSvgNowPosition(globalStore.mouse_info.position_x, toDesignPoint(clientX, clientY).x, (_a2 = globalStore.handle_svg_info) == null ? void 0 : _a2.info.props.point_position.val[0].x),
++            y: getSvgNowPosition(globalStore.mouse_info.position_y, toDesignPoint(clientX, clientY).y, (_b2 = globalStore.handle_svg_info) == null ? void 0 : _b2.info.props.point_position.val[0].y)
+           });
+         }
+         if (e2.button === 2) {
+@@ -55555,20 +55868,7 @@
+                       key: 0,
+                       "item-info": item,
+                       "point-visiable": visiable_info.connection_line && ((_a2 = visiable_info.select_item.info) == null ? void 0 : _a2.id) == item.id
+-                    }, null, 8, ["item-info", "point-visiable"])) : item.type === unref(EDoneJsonType).File ? (openBlock(), createElementBlock("use", mergeProps({
+-                      key: 1,
+-                      "xlink:href": `#svg-${item.name}`
+-                    }, unref(prosToVBind)(item), {
+-                      width: "100",
+-                      height: "100",
+-                      id: item.id,
+-                      transform: `translate(${item.actual_bound.x + item.actual_bound.width / 2},${item.actual_bound.y + item.actual_bound.height / 2}) scale(${item.scale_x},${item.scale_y}) translate(${-(item.actual_bound.x + item.actual_bound.width / 2)},${-(item.actual_bound.y + item.actual_bound.height / 2)})`
+-                    }), null, 16, _hoisted_6$1)) : item.type === unref(EDoneJsonType).CustomSvg ? (openBlock(), createBlock(resolveDynamicComponent(item.tag), mergeProps({ key: 2 }, unref(prosToVBind)(item), {
+-                      width: "100",
+-                      height: "100",
+-                      id: item.id,
+-                      transform: `translate(${item.actual_bound.x + item.actual_bound.width / 2},${item.actual_bound.y + item.actual_bound.height / 2}) scale(${item.scale_x},${item.scale_y}) translate(${-(item.actual_bound.x + item.actual_bound.width / 2)},${-(item.actual_bound.y + item.actual_bound.height / 2)})`
+-                    }), null, 16, ["id", "transform"])) : item.type === unref(EDoneJsonType).Vue ? (openBlock(), createElementBlock("foreignObject", mergeProps({ key: 3 }, getActualBoundScale(item.actual_bound, item.scale_x, item.scale_y), {
++                    }, null, 8, ["item-info", "point-visiable"])) : item.type === unref(EDoneJsonType).File ? scadaFileVNode(item) : item.type === unref(EDoneJsonType).CustomSvg ? scadaCustomVNode(item) : item.type === unref(EDoneJsonType).Vue ? (openBlock(), createElementBlock("foreignObject", mergeProps({ key: 3 }, getActualBoundScale(item.actual_bound, item.scale_x, item.scale_y), {
+                       id: `foreign-object${item.id}`
+                     }), [
+                       (openBlock(), createBlock(resolveDynamicComponent(item.tag), mergeProps(unref(prosToVBind)(item), {
+@@ -78628,6 +78928,60 @@
+                           ]),
+                           _: 1
+                         }),
++                        // scada-patch: 样式面板补宽高。宽高不是独立字段，而是 包围盒×缩放 的派生值，
++                        // 上游只暴露了 x/y。改尺寸时反算 scale，再把 x/y 挪半格，让图元左上角保持不动。
++                        createVNode$1(unref(ElFormItem), {
++                          label: "\u5BBD\u5EA6",
++                          size: "small"
++                        }, {
++                          default: withCtx(() => [
++                            createVNode$1(unref(ElInputNumber), {
++                              modelValue: (() => {
++                                const scadaInfo2 = unref(globalStore).handle_svg_info.info;
++                                const scadaBound2 = scadaInfo2.actual_bound || {};
++                                return Math.round((Number(scadaBound2.width) || 100) * (Number(scadaInfo2.scale_x) || 1) * 100) / 100;
++                              })(),
++                              "onUpdate:modelValue": ($event) => {
++                                const scadaInfo2 = unref(globalStore).handle_svg_info.info;
++                                const scadaBound2 = scadaInfo2.actual_bound || {};
++                                const scadaBase2 = Number(scadaBound2.width) || 100;
++                                const scadaNext2 = Math.max(1, Number($event) || 1);
++                                scadaInfo2.x = (Number(scadaInfo2.x) || 0) + (scadaNext2 - scadaBase2 * (Number(scadaInfo2.scale_x) || 1)) / 2;
++                                scadaInfo2.scale_x = scadaNext2 / scadaBase2;
++                              },
++                              min: 1,
++                              controlsPosition: "right",
++                              size: "small"
++                            }, null, 8, ["modelValue"])
++                          ]),
++                          _: 1
++                        }),
++                        createVNode$1(unref(ElFormItem), {
++                          label: "\u9AD8\u5EA6",
++                          size: "small"
++                        }, {
++                          default: withCtx(() => [
++                            createVNode$1(unref(ElInputNumber), {
++                              modelValue: (() => {
++                                const scadaInfo2 = unref(globalStore).handle_svg_info.info;
++                                const scadaBound2 = scadaInfo2.actual_bound || {};
++                                return Math.round((Number(scadaBound2.height) || 100) * (Number(scadaInfo2.scale_y) || 1) * 100) / 100;
++                              })(),
++                              "onUpdate:modelValue": ($event) => {
++                                const scadaInfo2 = unref(globalStore).handle_svg_info.info;
++                                const scadaBound2 = scadaInfo2.actual_bound || {};
++                                const scadaBase2 = Number(scadaBound2.height) || 100;
++                                const scadaNext2 = Math.max(1, Number($event) || 1);
++                                scadaInfo2.y = (Number(scadaInfo2.y) || 0) + (scadaNext2 - scadaBase2 * (Number(scadaInfo2.scale_y) || 1)) / 2;
++                                scadaInfo2.scale_y = scadaNext2 / scadaBase2;
++                              },
++                              min: 1,
++                              controlsPosition: "right",
++                              size: "small"
++                            }, null, 8, ["modelValue"])
++                          ]),
++                          _: 1
++                        }),
+                         createVNode$1(unref(ElFormItem), {
+                           label: "\u663E\u793A",
+                           size: "small"
+@@ -79677,20 +80031,7 @@
+                     item.type === unref(EDoneJsonType).ConnectionLine ? (openBlock(), createBlock(ConnectionLine, {
+                       key: 0,
+                       "item-info": item
+-                    }, null, 8, ["item-info"])) : item.type === unref(EDoneJsonType).File ? (openBlock(), createElementBlock("use", mergeProps({
+-                      key: 1,
+-                      "xlink:href": `#svg-${item.name}`
+-                    }, unref(prosToVBind)(item), {
+-                      width: "100",
+-                      height: "100",
+-                      id: item.id,
+-                      transform: `translate(${item.actual_bound.x + item.actual_bound.width / 2},${item.actual_bound.y + item.actual_bound.height / 2}) scale(${item.scale_x},${item.scale_y}) translate(${-(item.actual_bound.x + item.actual_bound.width / 2)},${-(item.actual_bound.y + item.actual_bound.height / 2)})`
+-                    }), null, 16, _hoisted_4)) : item.type === unref(EDoneJsonType).CustomSvg ? (openBlock(), createBlock(resolveDynamicComponent(item.tag), mergeProps({ key: 2 }, unref(prosToVBind)(item), {
+-                      width: "100",
+-                      height: "100",
+-                      id: item.id,
+-                      transform: `translate(${item.actual_bound.x + item.actual_bound.width / 2},${item.actual_bound.y + item.actual_bound.height / 2}) scale(${item.scale_x},${item.scale_y}) translate(${-(item.actual_bound.x + item.actual_bound.width / 2)},${-(item.actual_bound.y + item.actual_bound.height / 2)})`
+-                    }), null, 16, ["id", "transform"])) : item.type === unref(EDoneJsonType).Vue ? (openBlock(), createElementBlock("foreignObject", mergeProps({ key: 3 }, getActualBoundScale(item.actual_bound, item.scale_x, item.scale_y), {
++                    }, null, 8, ["item-info"])) : item.type === unref(EDoneJsonType).File ? scadaFileVNode(item) : item.type === unref(EDoneJsonType).CustomSvg ? scadaCustomVNode(item) : item.type === unref(EDoneJsonType).Vue ? (openBlock(), createElementBlock("foreignObject", mergeProps({ key: 3 }, getActualBoundScale(item.actual_bound, item.scale_x, item.scale_y), {
+                       id: `foreign-object${item.id}`
+                     }), [
+                       (openBlock(), createBlock(resolveDynamicComponent(item.tag), mergeProps(unref(prosToVBind)(item), {

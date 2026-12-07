@@ -7,7 +7,6 @@
 package collector
 
 import (
-	"collector/internal/config"
 	"collector/internal/model"
 	"collector/internal/repo/mysql"
 	"collector/pkg/conv"
@@ -18,9 +17,28 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/coocood/freecache"
 	"github.com/expr-lang/expr"
 	"github.com/expr-lang/expr/vm"
+)
+
+const (
+	// alarmCacheTTLSecs 报警配置缓存 TTL（秒），0=永久保存
+	alarmCacheTTLSecs = 0
+
+	// alarmCacheEntrySize 单条报警配置缓存大小（字节）
+	alarmCacheEntrySize = 300
+)
+
+var (
+	// alarmConfigById 报警配置主存储：AlarmId → 配置（一份数据，不重复）
+	alarmConfigById map[uint]Alarm_Config_type
+	// alarmIdsByPoint 点位索引：PointId → 该点位的所有报警 ID
+	alarmIdsByPoint map[uint][]uint
+	// alarmConfigRWMu 保护上述两个 map 的读写锁
+	alarmConfigRWMu sync.RWMutex
+
+	// alarmCache 报警配置缓存，使用通用 Cache 接口（底层 bigcache）
+	alarmCache Cache
 )
 
 // Alarm_Config_type 报警配置内存结构体，对应 MySQL Alarm_Config 表
@@ -34,28 +52,24 @@ type Alarm_Config_type struct {
 	Time    time.Time // 最后一次状态变更时间
 }
 
-var (
-	// Alarm_Config 报警配置内存缓存，key 为 PointId，value 为该点位的所有报警规则
-	Alarm_Config map[uint][]Alarm_Config_type
-	// Alarm_Config_RWMu 保护 Alarm_Config 的读写锁
-	Alarm_Config_RWMu sync.RWMutex
-
-	// alarmCache freecache 报警配置 LRU 缓存，100MB，加速查询
-	alarmCache *freecache.Cache
-)
-
 func init() {
-	Alarm_Config = make(map[uint][]Alarm_Config_type)
+	alarmConfigById = make(map[uint]Alarm_Config_type)
+	alarmIdsByPoint = make(map[uint][]uint)
 
-	// 初始化 freecache，缓存大小 100MB
-	alarmCache = freecache.NewCache(100 * 1024 * 1024)
+	// 初始化报警配置缓存：语义为永久保存，lifeWindow 和 cleanWindow 都传 0
+	// bigcache v3 校验：CleanWindow>0 时 LifeWindow 必须 >=1s；两者同为 0 则后台清理协程不启动，
+	// 条目在 ring buffer 覆盖前不会主动过期，符合 alarmCacheTTLSecs=0 的意图。
+	var err error
+	alarmCache, err = NewCacheForSize(0, 0, 0)
+	if err != nil {
+		panic("failed to init alarmCache: " + err.Error())
+	}
 
-	// 从配置读取TTL（0=永久保存不过期）
-	alarmCacheTTL := int(config.Config.ALARM.Config_CacheTTL.Seconds())
-	if alarmCacheTTL == 0 {
+	// 使用常量 TTL
+	if alarmCacheTTLSecs == 0 {
 		log.Printf("INFO 报警配置缓存已启用，永久保存（无TTL）")
 	} else {
-		log.Printf("INFO 报警配置缓存已启用，TTL=%ds", alarmCacheTTL)
+		log.Printf("INFO 报警配置缓存已启用，TTL=%ds", alarmCacheTTLSecs)
 	}
 }
 
@@ -81,17 +95,16 @@ var (
 	alarmNegativeValue = []byte("[]")
 )
 
-// alarmCacheKey 生成 freecache 缓存键
-// 功能：将 PointId 格式化为 "alarm:{pointId}" 字节切片
+// alarmCacheKey 生成缓存键
 // 传入：pointId — 点位 ID
-// 返回：缓存键字节切片
-func alarmCacheKey(pointId uint) []byte {
-	return fmt.Appendf(nil, "alarm:%d", pointId)
+// 返回：缓存键字符串 "alarm:{pointId}"
+func alarmCacheKey(pointId uint) string {
+	return fmt.Sprintf("alarm:%d", pointId)
 }
 
-// alarmCacheLoad 读取 freecache 中某点位的报警配置
+// alarmCacheLoad 读取缓存中某点位的报警配置
 // 传入：pointId — 点位 ID
-// 返回：cfgs — 配置切片（命中空结果哨兵时为 nil）；hit — 是否命中，命中哨兵同样算命中，表示已知该点位无配置
+// 返回：cfgs — 配置切片（命中空结果哨兵时为 nil）；hit — 是否命中
 func alarmCacheLoad(pointId uint) (cfgs []Alarm_Config_type, hit bool) {
 	data, err := alarmCache.Get(alarmCacheKey(pointId))
 	if err != nil {
@@ -104,11 +117,9 @@ func alarmCacheLoad(pointId uint) (cfgs []Alarm_Config_type, hit bool) {
 	return cfgs, true
 }
 
-// alarmCacheStore 写入 freecache
-// 传入：pointId — 点位 ID；cfgs — 报警配置，为空时写入空结果哨兵并使用较短 TTL
-// 返回：无
+// alarmCacheStore 写入缓存
+// 传入：pointId — 点位 ID；cfgs — 报警配置，为空时写入空结果哨兵
 func alarmCacheStore(pointId uint, cfgs []Alarm_Config_type) {
-	ttl := int(config.Config.ALARM.Config_CacheTTL.Seconds())
 	data := alarmNegativeValue
 
 	if len(cfgs) > 0 {
@@ -116,19 +127,27 @@ func alarmCacheStore(pointId uint, cfgs []Alarm_Config_type) {
 		if data, err = json.Marshal(cfgs); err != nil {
 			return
 		}
-	} else {
-		ttl = int(alarmNegativeTTL.Seconds())
 	}
 
-	_ = alarmCache.Set(alarmCacheKey(pointId), data, ttl)
+	_ = alarmCache.Set(alarmCacheKey(pointId), data, 0)
 }
 
-// alarmConfigFromMemory 从内存 map（第三级回退）读取某点位的报警配置
+// alarmConfigFromMemory 从内存 map 读取某点位的报警配置
+// 通过 alarmIdsByPoint 索引获取报警 ID 列表，再从 alarmConfigById 取配置
 func alarmConfigFromMemory(pointId uint) ([]Alarm_Config_type, bool) {
-	Alarm_Config_RWMu.RLock()
-	defer Alarm_Config_RWMu.RUnlock()
-	v, ok := Alarm_Config[pointId]
-	return v, ok
+	alarmConfigRWMu.RLock()
+	defer alarmConfigRWMu.RUnlock()
+	alarmIds, ok := alarmIdsByPoint[pointId]
+	if !ok || len(alarmIds) == 0 {
+		return nil, false
+	}
+	cfgs := make([]Alarm_Config_type, 0, len(alarmIds))
+	for _, alarmId := range alarmIds {
+		if cfg, exists := alarmConfigById[alarmId]; exists {
+			cfgs = append(cfgs, cfg)
+		}
+	}
+	return cfgs, len(cfgs) > 0
 }
 
 // alarmDbCooling 是否处于 MySQL 故障冷却期
@@ -167,26 +186,34 @@ func alarmFillFromMemory(result map[uint][]Alarm_Config_type, pointIds []uint) {
 // 传入：result — 累积结果；pointIds — 本批查询的点位；mysqlCfgs — MySQL 返回的配置行
 // 说明：未查到配置的点位沿用内存 map，仍无则写入空结果哨兵，短期内不再回源
 func alarmApplyMysqlConfigs(result map[uint][]Alarm_Config_type, pointIds []uint, mysqlCfgs []mysql.Alarm_Config_Query_type) {
+	// 构建新配置数据
+	newById := make(map[uint]Alarm_Config_type, len(mysqlCfgs))
+	newByPoint := make(map[uint][]uint)
 	grouped := make(map[uint][]Alarm_Config_type, len(pointIds))
+
 	for _, mc := range mysqlCfgs {
-		grouped[mc.Point_Id] = append(grouped[mc.Point_Id], Alarm_Config_type{
-			AlarmId: mc.Id, // 报警配置id
+		cfg := Alarm_Config_type{
+			AlarmId: mc.Id,
 			PointId: mc.Point_Id,
 			Config:  mc.Config,
 			Group:   mc.Group,
 			Status:  "正常",
-		})
+		}
+		newById[mc.Id] = cfg
+		newByPoint[mc.Point_Id] = append(newByPoint[mc.Point_Id], mc.Id)
+		grouped[mc.Point_Id] = append(grouped[mc.Point_Id], cfg)
 	}
 
 	// 一次性加锁同步内存 map，避免逐点加锁
-	Alarm_Config_RWMu.Lock()
-	for _, pointId := range pointIds {
-		if cfgs := grouped[pointId]; len(cfgs) > 0 {
-			Alarm_Config[pointId] = cfgs
-			result[pointId] = cfgs
-		}
+	alarmConfigRWMu.Lock()
+	for alarmId, cfg := range newById {
+		alarmConfigById[alarmId] = cfg
 	}
-	Alarm_Config_RWMu.Unlock()
+	for pointId, alarmIds := range newByPoint {
+		alarmIdsByPoint[pointId] = alarmIds
+		result[pointId] = grouped[pointId]
+	}
+	alarmConfigRWMu.Unlock()
 
 	for _, pointId := range pointIds {
 		if cfgs, ok := result[pointId]; ok {
@@ -280,48 +307,54 @@ func Alarm_Config__Query_list(keys []uint) (r []Alarm_Config_type) {
 }
 
 // Alarm_Config__Add 批量写入报警配置
-// 功能：将报警配置追加到内存 map（按 PointId 分组追加），同时同步写入 freecache
+// 功能：将报警配置追加到内存 map（按 AlarmId 存储，按 PointId 索引），同时同步写入 freecache
 // 传入：configs — 要写入的报警配置切片
 // 返回：始终返回 nil
 func Alarm_Config__Add(configs []Alarm_Config_type) error {
-	Alarm_Config_RWMu.Lock()
-	defer Alarm_Config_RWMu.Unlock()
+	alarmConfigRWMu.Lock()
+	defer alarmConfigRWMu.Unlock()
 
-	// 按 key 分组，收集所有要更新的 key
-	updatedKeys := make(map[uint]struct{})
-	for _, config := range configs {
-		pointId := config.PointId
-		Alarm_Config[pointId] = append(Alarm_Config[pointId], config)
-		updatedKeys[pointId] = struct{}{}
+	// 按 PointId 分组，收集所有要更新的 key
+	updatedPoints := make(map[uint]struct{})
+	for _, cfg := range configs {
+		alarmConfigById[cfg.AlarmId] = cfg
+		alarmIdsByPoint[cfg.PointId] = append(alarmIdsByPoint[cfg.PointId], cfg.AlarmId)
+		updatedPoints[cfg.PointId] = struct{}{}
 	}
 
-	// 同步写入 freecache
-	for key := range updatedKeys {
-		if data, err := json.Marshal(Alarm_Config[key]); err == nil {
-			alarmCache.Set(alarmCacheKey(key), data, int(config.Config.ALARM.Config_CacheTTL.Seconds()))
+	// 同步写入缓存
+	for pointId := range updatedPoints {
+		if cfgs, ok := alarmConfigFromMemory(pointId); ok && len(cfgs) > 0 {
+			if data, err := json.Marshal(cfgs); err == nil {
+				_ = alarmCache.Set(alarmCacheKey(pointId), data, 0)
+			}
 		}
 	}
 	return nil
 }
 
 // Alarm_Config__Status_Update 更新报警配置状态
-// 功能：根据 PointId + Config 字符串匹配具体哪条报警规则，更新其 Status 和 Time，同时同步 freecache
+// 功能：根据 PointId + Config 字符串匹配具体哪条报警规则，更新其 Status 和 Time，同时同步缓存
 // 传入：pointId — 点位 ID；configStr — 报警表达式（用于匹配具体规则）；status — 新状态（报警/恢复/错误信息）；t — 状态变更时间
 // 返回：点位不存在或规则未匹配时返回 error，否则返回 nil
 func Alarm_Config__Status_Update(pointId uint, configStr string, status string, t time.Time) error {
-	Alarm_Config_RWMu.Lock()
-	defer Alarm_Config_RWMu.Unlock()
+	alarmConfigRWMu.Lock()
+	defer alarmConfigRWMu.Unlock()
 
-	cfgs, ok := Alarm_Config[pointId]
-	if !ok {
-		return fmt.Errorf("tag not found")
+	alarmIds, ok := alarmIdsByPoint[pointId]
+	if !ok || len(alarmIds) == 0 {
+		return fmt.Errorf("point not found")
 	}
 
 	found := false
-	for i := range cfgs {
-		if cfgs[i].Config == configStr {
-			cfgs[i].Status = status
-			cfgs[i].Time = t
+	var updatedCfg Alarm_Config_type
+	for _, alarmId := range alarmIds {
+		cfg := alarmConfigById[alarmId]
+		if cfg.Config == configStr {
+			cfg.Status = status
+			cfg.Time = t
+			alarmConfigById[alarmId] = cfg
+			updatedCfg = cfg
 			found = true
 			break
 		}
@@ -330,26 +363,29 @@ func Alarm_Config__Status_Update(pointId uint, configStr string, status string, 
 		return fmt.Errorf("alarm config not found: %s", configStr)
 	}
 
-	Alarm_Config[pointId] = cfgs
-
-	// 同步更新 freecache
-	if data, err := json.Marshal(cfgs); err == nil {
-		alarmCache.Set(alarmCacheKey(pointId), data, int(config.Config.ALARM.Config_CacheTTL.Seconds()))
+	// 同步更新缓存：重新收集该点位的所有配置
+	var cfgs []Alarm_Config_type
+	for _, alarmId := range alarmIds {
+		cfgs = append(cfgs, alarmConfigById[alarmId])
 	}
+	if data, err := json.Marshal(cfgs); err == nil {
+		_ = alarmCache.Set(alarmCacheKey(pointId), data, 0)
+	}
+	_ = updatedCfg // 避免未使用警告
 
 	return nil
 }
 
 // Alarm_Config__Reload 报警配置全量重载
-// 功能：清空 freecache 和表达式编译缓存 → 从 MySQL 全量加载 → 原子替换内存 map → 同步 freecache
+// 功能：清空缓存和表达式编译缓存 → 从 MySQL 全量加载 → 原子替换内存 map → 同步缓存
 //
 //	前端增删改报警配置后调用，确保内存数据与 MySQL 一致
 //
 // 传入：无
 // 返回：无（失败时打印日志并提前返回）
 func Alarm_Config__Reload() {
-	// 1. 清空 freecache 和表达式编译缓存
-	alarmCache.Clear()
+	// 1. 清空缓存和表达式编译缓存
+	_ = alarmCache.Clear()
 	alarmProgramCache = sync.Map{}
 
 	// 2. 从 MySQL 全量加载（不持锁，在内存中构建新数据）
@@ -359,29 +395,34 @@ func Alarm_Config__Reload() {
 		return
 	}
 
-	// 3. 按 PointId 分组
+	// 3. 构建新的双 map 结构
+	newById := make(map[uint]Alarm_Config_type, len(mysqlCfgs))
+	newByPoint := make(map[uint][]uint)
 	grouped := make(map[uint][]Alarm_Config_type)
+
 	for _, mc := range mysqlCfgs {
-		pointId := mc.Point_Id
-		grouped[pointId] = append(grouped[pointId], Alarm_Config_type{
+		cfg := Alarm_Config_type{
 			AlarmId: mc.Id,
 			PointId: mc.Point_Id,
 			Config:  mc.Config,
 			Group:   mc.Group,
 			Status:  "正常",
-		})
+		}
+		newById[mc.Id] = cfg
+		newByPoint[mc.Point_Id] = append(newByPoint[mc.Point_Id], mc.Id)
+		grouped[mc.Point_Id] = append(grouped[mc.Point_Id], cfg)
 	}
 
 	// 4. 一次性原子替换内存 map，避免清空和写入之间的竞态窗口
-	Alarm_Config_RWMu.Lock()
-	Alarm_Config = grouped
-	Alarm_Config_RWMu.Unlock()
+	alarmConfigRWMu.Lock()
+	alarmConfigById = newById
+	alarmIdsByPoint = newByPoint
+	alarmConfigRWMu.Unlock()
 
-	// 5. 同步写入 freecache
-	ttl := int(config.Config.ALARM.Config_CacheTTL.Seconds())
+	// 5. 同步写入缓存
 	for pointId, cfgs := range grouped {
 		if data, err := json.Marshal(cfgs); err == nil {
-			alarmCache.Set(alarmCacheKey(pointId), data, ttl)
+			_ = alarmCache.Set(alarmCacheKey(pointId), data, 0)
 		}
 	}
 

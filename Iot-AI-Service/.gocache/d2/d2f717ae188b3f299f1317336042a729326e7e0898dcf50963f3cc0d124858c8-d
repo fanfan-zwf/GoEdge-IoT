@@ -1,0 +1,4 @@
+./client.go
+./sse.go
+./types.go
+./sse_test.go

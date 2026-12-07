@@ -1,7 +1,7 @@
 /*
 * 日期: 2026.11.11
 * 作者: 范范zwf
-* 作用: 统一鉴权。单个中间件自动识别两种凭证（服务间 HMAC-SHA256 签名 / 前端 Bearer token），
+* 作用: 统一鉴权。单个中间件自动识别两种凭证（服务间 HMAC-SHA256 签名 / 前端自定义请求头令牌），
 *       校验通过后把 access_key 写入上下文，业务代码不区分凭证来源，共用一套权限与逻辑。
 *       同时提供账号密码登录、退出登录、刷新令牌、内部同步 AKSK（免鉴权）四个接口。
 *       令牌以 JSON 形式绑定客户端 IP 与 User-Agent，请求时校验 IP 一致，不一致则当前账号全部退出。
@@ -35,6 +35,10 @@ const (
 	HeaderNonce     = "X-Nonce"
 	HeaderSignature = "X-Signature"
 
+	// 请求头（通路 2：前端长短令牌，均走自定义头，不使用 Authorization）
+	HeaderAccountToken = "F-IotCollector-accountToken" // 访问令牌（短）
+	HeaderRefreshToken = "F-IotCollector-refreshToken" // 刷新令牌（长）
+
 	// Gin 上下文键：校验通过后写入的 access_key，后续业务代码统一读取
 	CtxKeyAccessKey = "Access_Key"
 
@@ -43,6 +47,10 @@ const (
 	PathLogout   = "/api/v1.0/auth/logout"
 	PathRefresh  = "/api/v1.0/auth/refresh-token"
 	PathSyncAkSk = "/api/v1.0/internal/sync-aksk"
+
+	// PathIssueToken 服务间令牌代登签发。它同样在 internal/ 下，但**不在豁免名单里**：
+	// 必须走 HMAC 验签并由权限点 internal/issue-token 授权，详见 handler/token_issue.go。
+	PathIssueToken = "/api/v1.0/internal/issue-token"
 
 	// GenKey 生成 token/nonce 使用的随机字节数
 	Token_Bytes = 32
@@ -60,7 +68,7 @@ var (
 // ======== 统一鉴权中间件 ========
 
 // Auth_Middleware 单中间件识别两种凭证：
-//  1. Authorization: Bearer {access_token} —— 前端用户认证，去 Redis 校验 token；
+//  1. F-IotCollector-accountToken: {access_token} —— 前端用户认证，去 Redis 校验 token；
 //  2. X-AccessKey / X-Timestamp / X-Nonce / X-Signature —— 服务间 HMAC-SHA256 签名校验；
 //     签名原文顺序：timestamp + nonce + request path + request body，时间窗口 ±60s，nonce 防重放。
 //
@@ -73,9 +81,9 @@ func Auth_Middleware() gin.HandlerFunc {
 			return
 		}
 
-		// ---- 通路 2：Bearer token ----
-		token := bearerToken(ctx)
-		// WebSocket 握手由浏览器发起、无法携带 Authorization 头，仅对该端点改从子协议位取令牌
+		// ---- 通路 2：访问令牌（F-IotCollector-accountToken 请求头） ----
+		token := accountToken(ctx)
+		// WebSocket 握手由浏览器发起、无法自定义请求头，仅对该端点改从子协议位取令牌
 		if token == "" && ctx.Request.URL.Path == PathPointWS {
 			token = wsSubprotocolToken(ctx)
 		}
@@ -100,10 +108,16 @@ func Auth_Middleware() gin.HandlerFunc {
 				ctx.Abort()
 				return
 			}
-			// 主体 id 于登录/刷新时写入令牌，请求期直接取用，不再查库
+			// 主体 id 于登录/刷新/签发时写入令牌，请求期直接取用，不再查库
 			//（禁用/删除用户于 access 令牌自然过期或下次 refresh 时生效）
 			ctx.Set(CtxKeyAccessKey, info.Access_Key)
-			setLogActor(ctx, mysql.Log_Source_User, info.User_Id) // 操作日志归属 + RBAC 主体：登录用户
+			// Subject=="api" 的令牌由中控服务代登签发，主体是接口账号(api_key)，RBAC 走 API 客户端；
+			// 其余（含历史令牌 Subject 为空）一律按登录用户。
+			if info.Subject == tokenSubjectApi {
+				setLogActor(ctx, mysql.Log_Source_AKSK, info.User_Id) // 操作日志归属 + RBAC 主体：接口账号
+			} else {
+				setLogActor(ctx, mysql.Log_Source_User, info.User_Id) // 操作日志归属 + RBAC 主体：登录用户
+			}
 			ctx.Next()
 			return
 		}
@@ -184,7 +198,7 @@ func Auth_Middleware() gin.HandlerFunc {
 		}
 
 		// ---- 无有效凭证 ----
-		ctx.Set("Response", []any{401, "缺少访问凭证（Bearer token 或 HMAC 签名头）"})
+		ctx.Set("Response", []any{401, "缺少访问凭证（" + HeaderAccountToken + " 或 HMAC 签名头）"})
 		ctx.Abort()
 	}
 }
@@ -268,19 +282,21 @@ func api_auth_login(ctx *gin.Context) {
 	}})
 }
 
-// logoutRequest 登出请求（可选携带 refresh_token，以便一并使其失效）
+// logoutRequest 登出请求体（仅为兼容旧客户端的回退通路；新客户端把 refresh_token 放请求头）
 type logoutRequest struct {
 	RefreshToken string `json:"refresh_token"`
 }
 
-// api_auth_logout 退出登录：使当前 access_token（取自 Authorization）及可选 refresh_token 在服务端立即失效。
-// 采用尽力而为策略：即使令牌已过期或 body 为空也返回成功，便于前端无条件清理本地状态。
+// api_auth_logout 退出登录：使当前 access_token（取自 F-IotCollector-accountToken）
+// 及 refresh_token（取自 F-IotCollector-refreshToken）在服务端立即失效。
+// 采用尽力而为策略：即使令牌已过期或请求体为空也返回成功，便于前端无条件清理本地状态。
 func api_auth_logout(ctx *gin.Context) {
 	var (
 		info    redis.Auth_Token_Info
 		hasInfo bool
+		refresh string
 	)
-	access := bearerToken(ctx)
+	access := accountToken(ctx)
 	if access != "" {
 		// 先取会话信息再删：登出路由不走鉴权中间件，日志的操作人只能从令牌里解析
 		if got, ok, _ := redis.Auth_Access_Token_Get(access); ok {
@@ -288,38 +304,48 @@ func api_auth_logout(ctx *gin.Context) {
 		}
 		_ = redis.Auth_Access_Token_Del(access)
 	}
-	var req logoutRequest
-	_ = ctx.ShouldBindJSON(&req) // 允许空 body，忽略解析错误
-	if req.RefreshToken != "" {
-		_ = redis.Auth_Refresh_Token_Del(req.RefreshToken)
+	refresh = strings.TrimSpace(ctx.GetHeader(HeaderRefreshToken))
+	if refresh == "" {
+		// 兼容旧客户端：允许从请求体 refresh_token 提交
+		var req logoutRequest
+		_ = ctx.ShouldBindJSON(&req) // 允许空 body，忽略解析错误
+		refresh = strings.TrimSpace(req.RefreshToken)
+	}
+	if refresh != "" {
+		_ = redis.Auth_Refresh_Token_Del(refresh)
 	}
 	if hasInfo {
 		logLogout(ctx, mysql.Log_Source_User, info.User_Id, info.Access_Key, gin.H{
 			"action":       "logout",
-			"with_refresh": req.RefreshToken != "",
+			"with_refresh": refresh != "",
 		})
 	}
 	ctx.Set("Response", []any{200, "ok"})
 }
 
-// refreshRequest 刷新令牌请求
+// refreshRequest 刷新令牌请求体（仅为兼容旧客户端的回退通路；新客户端走请求头）
 type refreshRequest struct {
 	RefreshToken string `json:"refresh_token"`
 }
 
-// api_auth_refresh 刷新 access_token：校验 refresh_token 后轮换（旧 refresh 失效，发新 access/refresh）
+// api_auth_refresh 刷新 access_token：校验 refresh_token 后轮换（旧 refresh 失效，发新 access/refresh）。
+// 刷新令牌优先从 F-IotCollector-refreshToken 请求头读取，为空时回退请求体（兼容旧客户端）。
 func api_auth_refresh(ctx *gin.Context) {
-	var req refreshRequest
-	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.Set("Response", []any{417, "请求格式不对"})
-		return
+	refresh := strings.TrimSpace(ctx.GetHeader(HeaderRefreshToken))
+	if refresh == "" {
+		var req refreshRequest
+		if err := ctx.ShouldBindJSON(&req); err != nil {
+			ctx.Set("Response", []any{417, "缺少刷新令牌（" + HeaderRefreshToken + " 请求头）"})
+			return
+		}
+		refresh = strings.TrimSpace(req.RefreshToken)
 	}
-	if req.RefreshToken == "" {
-		ctx.Set("Response", []any{417, "refresh_token 不能为空"})
+	if refresh == "" {
+		ctx.Set("Response", []any{417, "缺少刷新令牌（" + HeaderRefreshToken + " 请求头）"})
 		return
 	}
 
-	info, ok, err := redis.Auth_Refresh_Token_Get(req.RefreshToken)
+	info, ok, err := redis.Auth_Refresh_Token_Get(refresh)
 	if err != nil {
 		ctx.Set("Response", []any{521, "鉴权服务暂时不可用"})
 		return
@@ -376,7 +402,7 @@ func api_auth_refresh(ctx *gin.Context) {
 		return
 	}
 	// 轮换：旧刷新令牌失效
-	if err := redis.Auth_Refresh_Token_Del(req.RefreshToken); err != nil {
+	if err := redis.Auth_Refresh_Token_Del(refresh); err != nil {
 		log.Printf("WARN 删除旧刷新令牌失败: %v", err)
 	}
 	// 令牌续期也是一次登陆事件（不记则只能看到首次登录，看不出会话一直活着）
@@ -465,6 +491,8 @@ func auth_api_register(r *gin.Engine) {
 	r.POST(PathLogout, api_auth_logout)
 	r.POST(PathRefresh, api_auth_refresh)
 	r.POST(PathSyncAkSk, api_internal_sync_aksk)
+	// 下面这条不豁免：鉴权 + RBAC 照常生效（代登签发等同一次登录）
+	r.POST(PathIssueToken, api_internal_issue_token)
 }
 
 // authExemptPath 判断是否为免鉴权路径。
@@ -479,14 +507,15 @@ func authExemptPath(path string) bool {
 	return false
 }
 
-// bearerToken 从 Authorization 头解析 Bearer token，无则返回空串
-func bearerToken(ctx *gin.Context) string {
-	auth := ctx.GetHeader("Authorization")
+// accountToken 从 F-IotCollector-accountToken 头取访问令牌，无则返回空串。
+// 兼容值里带 "Bearer " 前缀的写法，便于旧客户端平滑迁移。
+func accountToken(ctx *gin.Context) string {
+	v := strings.TrimSpace(ctx.GetHeader(HeaderAccountToken))
 	const prefix = "Bearer "
-	if len(auth) > len(prefix) && strings.EqualFold(auth[:len(prefix)], prefix) {
-		return strings.TrimSpace(auth[len(prefix):])
+	if len(v) > len(prefix) && strings.EqualFold(v[:len(prefix)], prefix) {
+		v = strings.TrimSpace(v[len(prefix):])
 	}
-	return ""
+	return v
 }
 
 // wsSubprotocolToken 取浏览器借 Sec-WebSocket-Protocol 子协议位携带的 access_token。

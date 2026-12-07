@@ -89,14 +89,14 @@ func docsSortedRoutes(routes gin.RoutesInfo) []docsRoute {
 func docsAuth(path string) string {
 	switch path {
 	case PathPointWS:
-		return "Bearer（子协议位）"
+		return "访问令牌（子协议位）"
 	case PathDocs, PathDocsRoot, PathDocsSlash:
 		return "免鉴权"
 	}
 	if authExemptPath(path) {
 		return "免鉴权"
 	}
-	return "Bearer / HMAC"
+	return "访问令牌 / HMAC"
 }
 
 // docsHTML 极简静态页：标题 + 过滤框 + 一张表

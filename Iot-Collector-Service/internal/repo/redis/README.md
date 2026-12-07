@@ -83,7 +83,7 @@ type Auth_ApiKey_Creds struct {
 
 ## 四、现役 API
 
-### 4.1 令牌（Bearer 通路）
+### 4.1 令牌（访问令牌通路）
 
 ```go
 func Auth_Access_Token_Add(token string, info Auth_Token_Info, ttl time.Duration) error

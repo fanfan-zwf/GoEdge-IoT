@@ -27,29 +27,26 @@ interface AlarmData {
 }
 ```
 
-## 🎯 标签页标题更新
+## 🎯 标签页
 
-页面加载后会自动更新标签页标题为 `{Tag} 报警`：
+- 路由：`/alarm-data/:alarmId`，由报警配置页「查看数据」打开，每个报警一个标签（`name + params` 去重）。
+- 激活：`showLink:false` 写在父路由，叶子路由不覆盖 → lay-tag 按 `params` 严格匹配，
+  同时开多个报警数据标签时只有当前 `alarmId` 高亮。
+- 关闭：标签 `path` 带 id，关背景标签不会跳页；关当前标签才回退到上一个标签。
+- 标题：页面加载后自动改为 `报警数据 · {Tag}`（只改当前标签，不动共享的 `route.meta`）。
 
 ```typescript
 const updateTabTitle = async () => {
-  // 查询报警配置获取 Tag
   const alarms = await configApi.alarm.query({ page: 1, pageSize: 1000 });
   const alarm = alarms.find(a => a.Id === routeAlarmId.value);
-  
-  if (alarm?.Tag) {
-    const title = `${alarm.Tag} 报警`;
-    // 更新路由 meta
-    route.meta.title = title;
-    // 更新浏览器标题
-    document.title = `${title} | Iot-Collector`;
-    // 更新标签页 store
-    const tag = tags.find(t => t.path === route.path);
-    if (tag) {
-      tag.meta.title = title;
-      useMultiTagsStoreHook().multiTags = [...tags];
-    }
-  }
+  if (!alarm?.Tag) return;
+  const title = `${t("menus.pureAlarmData")} · ${alarm.Tag}`;
+  // 只改当前标签：route.meta 全局共享，改了会污染其它同类标签
+  document.title = `${title} | Iot-Collector`;
+  const tag = useMultiTagsStoreHook().multiTags.find(
+    x => x.name === "AlarmData" && String(x.params?.alarmId) === String(routeAlarmId.value)
+  );
+  if (tag) tag.meta.title = title;
 };
 ```
 

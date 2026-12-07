@@ -12,12 +12,18 @@ Permissive license, fully allowed for commercial use and closed-source distribut
 - [github.com/jinzhu/copier](https://github.com/jinzhu/copier)
 - gorm.io/gorm
 - Most [golang.org/x](https://golang.org/x) standard extension libraries
+- [webtopo-svg-edit@0.0.10](https://github.com/ecdev/webtopo-svg-edit) (SCADA screen editor, npm)
+
+> Note on the editor package: its `package.json` declares no `license` field, but the published tarball ships a `LICENSE` file containing the MIT text, and that is the license we rely on. Kept here explicitly so the omission in the manifest is not mistaken for "no license granted".
 
 **Terms**: Only original copyright notices need to be preserved, no need to disclose your own source code.
 
 ### 2. Apache License 2.0
 
 - [github.com/expr-lang/expr](https://github.com/expr-lang/expr)
+- [dompurify@3.x](https://github.com/cure53/DOMPurify) (SVG sanitizer used by the SCADA runtime, npm)
+
+> DOMPurify is dual-licensed `(MPL-2.0 OR Apache-2.0)`; this project uses it under the Apache-2.0 option. Either branch is permissive enough for closed-source distribution, so no further action is needed.
 
 **Terms**: Keep original license file and copyright information. No modification statement required if no code changes. Commercial closed-source usage is permitted.
 

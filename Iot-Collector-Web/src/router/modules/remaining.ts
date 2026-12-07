@@ -40,8 +40,9 @@ export default [
         name: "HistoryData",
         component: () => import("@/views/history-data/index.vue"),
         meta: {
-          title: $t("menus.pureHistoryData"),
-          showLink: true
+          title: $t("menus.pureHistoryData")
+          // 不写 showLink：继承父路由的 false，标签激活按 params 严格匹配，
+          // 同时打开多个点位的历史数据标签时只有当前 pointId 高亮
         }
       }
     ]
@@ -60,8 +61,8 @@ export default [
         name: "AlarmData",
         component: () => import("@/views/alarm-data/index.vue"),
         meta: {
-          title: $t("menus.pureAlarmData"),
-          showLink: true
+          title: $t("menus.pureAlarmData")
+          // 同上：不覆盖 showLink，保留父路由的 false
         }
       }
     ]

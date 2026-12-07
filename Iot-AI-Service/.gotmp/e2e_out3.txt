@@ -1,0 +1,2028 @@
+event: meta
+data: {"conversationKey":"3TKc0idJEDBq5AM950FIAA","messageId":82,"model":"doubao-seed-2-1-pro-260915"}
+
+event: status
+data: {"stage":"thinking","text":"正在理解问题","tool":""}
+
+event: status
+data: {"stage":"thinking","text":"正在深度思考","tool":""}
+
+event: reasoning
+data: {"text":"用户"}
+
+event: reasoning
+data: {"text":"要"}
+
+event: reasoning
+data: {"text":"查"}
+
+event: reasoning
+data: {"text":"3"}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"4"}
+
+event: reasoning
+data: {"text":"的"}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"号"}
+
+event: reasoning
+data: {"text":"泵"}
+
+event: reasoning
+data: {"text":"在"}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"2"}
+
+event: reasoning
+data: {"text":"月"}
+
+event: reasoning
+data: {"text":"6"}
+
+event: reasoning
+data: {"text":"日"}
+
+event: reasoning
+data: {"text":"的"}
+
+event: reasoning
+data: {"text":"停止"}
+
+event: reasoning
+data: {"text":"时刻"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"还"}
+
+event: reasoning
+data: {"text":"需"}
+
+event: reasoning
+data: {"text":"绘制"}
+
+event: reasoning
+data: {"text":"该"}
+
+event: reasoning
+data: {"text":"泵"}
+
+event: reasoning
+data: {"text":"停"}
+
+event: reasoning
+data: {"text":"泵"}
+
+event: reasoning
+data: {"text":"前后"}
+
+event: reasoning
+data: {"text":"各"}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"0"}
+
+event: reasoning
+data: {"text":"分钟"}
+
+event: reasoning
+data: {"text":"的"}
+
+event: reasoning
+data: {"text":"电流"}
+
+event: reasoning
+data: {"text":"曲线"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"我"}
+
+event: reasoning
+data: {"text":"将"}
+
+event: reasoning
+data: {"text":"先"}
+
+event: reasoning
+data: {"text":"查找"}
+
+event: reasoning
+data: {"text":"相关"}
+
+event: reasoning
+data: {"text":"点位"}
+
+event: reasoning
+data: {"text":"。"}
+
+event: reasoning
+data: {"text":"\n"}
+
+event: status
+data: {"stage":"tool","text":"正在查询点位字典","tool":"get_tag_dict"}
+
+event: status
+data: {"stage":"thinking","text":"正在深度思考","tool":""}
+
+event: reasoning
+data: {"text":"No"}
+
+event: reasoning
+data: {"text":" candidates"}
+
+event: reasoning
+data: {"text":"."}
+
+event: reasoning
+data: {"text":" "}
+
+event: reasoning
+data: {"text":"Max"}
+
+event: reasoning
+data: {"text":" one"}
+
+event: reasoning
+data: {"text":" supplementary"}
+
+event: reasoning
+data: {"text":" search"}
+
+event: reasoning
+data: {"text":" will"}
+
+event: reasoning
+data: {"text":" be"}
+
+event: reasoning
+data: {"text":" run"}
+
+event: reasoning
+data: {"text":" with"}
+
+event: reasoning
+data: {"text":" keyword"}
+
+event: reasoning
+data: {"text":" \""}
+
+event: reasoning
+data: {"text":"3"}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"4"}
+
+event: reasoning
+data: {"text":"\"."}
+
+event: reasoning
+data: {"text":"\n"}
+
+event: status
+data: {"stage":"tool","text":"正在查询点位字典","tool":"get_tag_dict"}
+
+event: status
+data: {"stage":"thinking","text":"正在深度思考","tool":""}
+
+event: reasoning
+data: {"text":"3"}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"4"}
+
+event: reasoning
+data: {"text":"是"}
+
+event: reasoning
+data: {"text":"净水"}
+
+event: reasoning
+data: {"text":"站"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"该区"}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"#"}
+
+event: reasoning
+data: {"text":"进"}
+
+event: reasoning
+data: {"text":"水泵"}
+
+event: reasoning
+data: {"text":"无"}
+
+event: reasoning
+data: {"text":"电流"}
+
+event: reasoning
+data: {"text":"点位"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"我"}
+
+event: reasoning
+data: {"text":"将"}
+
+event: reasoning
+data: {"text":"搜索"}
+
+event: reasoning
+data: {"text":"相关"}
+
+event: reasoning
+data: {"text":"信息"}
+
+event: reasoning
+data: {"text":"。"}
+
+event: reasoning
+data: {"text":"\n"}
+
+event: status
+data: {"stage":"tool","text":"正在查询点位字典","tool":"get_tag_dict"}
+
+event: status
+data: {"stage":"thinking","text":"正在深度思考","tool":""}
+
+event: reasoning
+data: {"text":"没有"}
+
+event: reasoning
+data: {"text":"电流"}
+
+event: reasoning
+data: {"text":"点"}
+
+event: reasoning
+data: {"text":"。"}
+
+event: reasoning
+data: {"text":"我"}
+
+event: reasoning
+data: {"text":"将"}
+
+event: reasoning
+data: {"text":"搜索"}
+
+event: reasoning
+data: {"text":"进"}
+
+event: reasoning
+data: {"text":"水泵"}
+
+event: reasoning
+data: {"text":"点位"}
+
+event: reasoning
+data: {"text":"。"}
+
+event: reasoning
+data: {"text":"\n"}
+
+event: status
+data: {"stage":"tool","text":"正在查询点位字典","tool":"get_tag_dict"}
+
+event: status
+data: {"stage":"thinking","text":"正在深度思考","tool":""}
+
+event: reasoning
+data: {"text":"There"}
+
+event: reasoning
+data: {"text":"'s"}
+
+event: reasoning
+data: {"text":" no"}
+
+event: reasoning
+data: {"text":" current"}
+
+event: reasoning
+data: {"text":" tag"}
+
+event: reasoning
+data: {"text":" for"}
+
+event: reasoning
+data: {"text":" the"}
+
+event: reasoning
+data: {"text":" pump"}
+
+event: reasoning
+data: {"text":"."}
+
+event: reasoning
+data: {"text":" "}
+
+event: reasoning
+data: {"text":" The"}
+
+event: reasoning
+data: {"text":" current"}
+
+event: reasoning
+data: {"text":" function"}
+
+event: reasoning
+data: {"text":" list"}
+
+event: reasoning
+data: {"text":" is"}
+
+event: reasoning
+data: {"text":" incomplete"}
+
+event: reasoning
+data: {"text":","}
+
+event: reasoning
+data: {"text":" I"}
+
+event: reasoning
+data: {"text":"'ll"}
+
+event: reasoning
+data: {"text":" search"}
+
+event: reasoning
+data: {"text":" broadly"}
+
+event: reasoning
+data: {"text":" for"}
+
+event: reasoning
+data: {"text":" \""}
+
+event: reasoning
+data: {"text":"电流"}
+
+event: reasoning
+data: {"text":"\"."}
+
+event: reasoning
+data: {"text":"\n"}
+
+event: status
+data: {"stage":"tool","text":"正在查询点位字典","tool":"get_tag_dict"}
+
+event: status
+data: {"stage":"thinking","text":"正在深度思考","tool":""}
+
+event: reasoning
+data: {"text":"找到了"}
+
+event: reasoning
+data: {"text":"："}
+
+event: reasoning
+data: {"text":"/"}
+
+event: reasoning
+data: {"text":"净水"}
+
+event: reasoning
+data: {"text":"站"}
+
+event: reasoning
+data: {"text":"/"}
+
+event: reasoning
+data: {"text":"3"}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"4"}
+
+event: reasoning
+data: {"text":"/"}
+
+event: reasoning
+data: {"text":"临时"}
+
+event: reasoning
+data: {"text":"变量"}
+
+event: reasoning
+data: {"text":"/"}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"号"}
+
+event: reasoning
+data: {"text":"泵"}
+
+event: reasoning
+data: {"text":"电流"}
+
+event: reasoning
+data: {"text":"反馈"}
+
+event: reasoning
+data: {"text":"。"}
+
+event: reasoning
+data: {"text":"电流"}
+
+event: reasoning
+data: {"text":"对应"}
+
+event: reasoning
+data: {"text":"为"}
+
+event: reasoning
+data: {"text":"3"}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"4"}
+
+event: reasoning
+data: {"text":"的"}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"号"}
+
+event: reasoning
+data: {"text":"泵"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"我"}
+
+event: reasoning
+data: {"text":"将"}
+
+event: reasoning
+data: {"text":"在"}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"2"}
+
+event: reasoning
+data: {"text":"月"}
+
+event: reasoning
+data: {"text":"6"}
+
+event: reasoning
+data: {"text":"日"}
+
+event: reasoning
+data: {"text":"全天"}
+
+event: reasoning
+data: {"text":"开展"}
+
+event: reasoning
+data: {"text":"电流"}
+
+event: reasoning
+data: {"text":"类"}
+
+event: reasoning
+data: {"text":"停止"}
+
+event: reasoning
+data: {"text":"事件"}
+
+event: reasoning
+data: {"text":"查找"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"阈值"}
+
+event: reasoning
+data: {"text":"设"}
+
+event: reasoning
+data: {"text":"为"}
+
+event: reasoning
+data: {"text":"0"}
+
+event: reasoning
+data: {"text":"."}
+
+event: reasoning
+data: {"text":"5"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"单次"}
+
+event: reasoning
+data: {"text":"查询"}
+
+event: reasoning
+data: {"text":"跨度"}
+
+event: reasoning
+data: {"text":"为"}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"0"}
+
+event: reasoning
+data: {"text":"分钟"}
+
+event: reasoning
+data: {"text":"。"}
+
+event: reasoning
+data: {"text":"\n"}
+
+event: status
+data: {"stage":"tool","text":"正在定位状态变化时刻","tool":"locate_event"}
+
+event: status
+data: {"stage":"thinking","text":"正在深度思考","tool":""}
+
+event: reasoning
+data: {"text":"Found"}
+
+event: reasoning
+data: {"text":" one"}
+
+event: reasoning
+data: {"text":" stop"}
+
+event: reasoning
+data: {"text":" event"}
+
+event: reasoning
+data: {"text":" at"}
+
+event: reasoning
+data: {"text":" "}
+
+event: reasoning
+data: {"text":"0"}
+
+event: reasoning
+data: {"text":"6"}
+
+event: reasoning
+data: {"text":":"}
+
+event: reasoning
+data: {"text":"2"}
+
+event: reasoning
+data: {"text":"5"}
+
+event: reasoning
+data: {"text":":"}
+
+event: reasoning
+data: {"text":"0"}
+
+event: reasoning
+data: {"text":"6"}
+
+event: reasoning
+data: {"text":","}
+
+event: reasoning
+data: {"text":"Current"}
+
+event: reasoning
+data: {"text":" dropped"}
+
+event: reasoning
+data: {"text":" sharply"}
+
+event: reasoning
+data: {"text":","}
+
+event: reasoning
+data: {"text":" query"}
+
+event: reasoning
+data: {"text":" "}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"min"}
+
+event: reasoning
+data: {"text":" data"}
+
+event: reasoning
+data: {"text":" then"}
+
+event: reasoning
+data: {"text":" render"}
+
+event: reasoning
+data: {"text":" chart"}
+
+event: reasoning
+data: {"text":"."}
+
+event: reasoning
+data: {"text":"\n"}
+
+event: status
+data: {"stage":"tool","text":"正在查询时序数据","tool":"query_ts_data"}
+
+event: status
+data: {"stage":"thinking","text":"正在深度思考","tool":""}
+
+event: reasoning
+data: {"text":"现在"}
+
+event: reasoning
+data: {"text":"需要"}
+
+event: reasoning
+data: {"text":"画图"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"图表"}
+
+event: reasoning
+data: {"text":"将"}
+
+event: reasoning
+data: {"text":"采用"}
+
+event: reasoning
+data: {"text":"线"}
+
+event: reasoning
+data: {"text":"图"}
+
+event: reasoning
+data: {"text":"类型"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"标题"}
+
+event: reasoning
+data: {"text":"会"}
+
+event: reasoning
+data: {"text":"包含"}
+
+event: reasoning
+data: {"text":"点位"}
+
+event: reasoning
+data: {"text":"简称"}
+
+event: reasoning
+data: {"text":"与"}
+
+event: reasoning
+data: {"text":"对应"}
+
+event: reasoning
+data: {"text":"时间"}
+
+event: reasoning
+data: {"text":"范围"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"纵"}
+
+event: reasoning
+data: {"text":"轴"}
+
+event: reasoning
+data: {"text":"标注"}
+
+event: reasoning
+data: {"text":"为"}
+
+event: reasoning
+data: {"text":"“"}
+
+event: reasoning
+data: {"text":"电流"}
+
+event: reasoning
+data: {"text":"”"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"系列"}
+
+event: reasoning
+data: {"text":"名称"}
+
+event: reasoning
+data: {"text":"为"}
+
+event: reasoning
+data: {"text":"“"}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"号"}
+
+event: reasoning
+data: {"text":"泵"}
+
+event: reasoning
+data: {"text":"电流"}
+
+event: reasoning
+data: {"text":"反馈"}
+
+event: reasoning
+data: {"text":"”"}
+
+event: reasoning
+data: {"text":"。"}
+
+event: reasoning
+data: {"text":"我"}
+
+event: reasoning
+data: {"text":"已"}
+
+event: reasoning
+data: {"text":"梳理"}
+
+event: reasoning
+data: {"text":"好"}
+
+event: reasoning
+data: {"text":"回答"}
+
+event: reasoning
+data: {"text":"核心"}
+
+event: reasoning
+data: {"text":"内容"}
+
+event: reasoning
+data: {"text":"："}
+
+event: reasoning
+data: {"text":"2"}
+
+event: reasoning
+data: {"text":"0"}
+
+event: reasoning
+data: {"text":"2"}
+
+event: reasoning
+data: {"text":"6"}
+
+event: reasoning
+data: {"text":"年"}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"2"}
+
+event: reasoning
+data: {"text":"月"}
+
+event: reasoning
+data: {"text":"6"}
+
+event: reasoning
+data: {"text":"日"}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"号"}
+
+event: reasoning
+data: {"text":"泵"}
+
+event: reasoning
+data: {"text":"停止"}
+
+event: reasoning
+data: {"text":"前"}
+
+event: reasoning
+data: {"text":"电流"}
+
+event: reasoning
+data: {"text":"约"}
+
+event: reasoning
+data: {"text":"6"}
+
+event: reasoning
+data: {"text":"4"}
+
+event: reasoning
+data: {"text":"A"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"停止"}
+
+event: reasoning
+data: {"text":"时"}
+
+event: reasoning
+data: {"text":"电流"}
+
+event: reasoning
+data: {"text":"骤"}
+
+event: reasoning
+data: {"text":"降至"}
+
+event: reasoning
+data: {"text":"0"}
+
+event: reasoning
+data: {"text":"."}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"4"}
+
+event: reasoning
+data: {"text":"A"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"区间"}
+
+event: reasoning
+data: {"text":"内"}
+
+event: reasoning
+data: {"text":"电流"}
+
+event: reasoning
+data: {"text":"最大值"}
+
+event: reasoning
+data: {"text":"为"}
+
+event: reasoning
+data: {"text":"6"}
+
+event: reasoning
+data: {"text":"5"}
+
+event: reasoning
+data: {"text":"."}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"A"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"最小值"}
+
+event: reasoning
+data: {"text":"为"}
+
+event: reasoning
+data: {"text":"0"}
+
+event: reasoning
+data: {"text":"."}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"4"}
+
+event: reasoning
+data: {"text":"A"}
+
+event: reasoning
+data: {"text":"。"}
+
+event: reasoning
+data: {"text":"经"}
+
+event: reasoning
+data: {"text":"核对"}
+
+event: reasoning
+data: {"text":"数据"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"我"}
+
+event: reasoning
+data: {"text":"确认"}
+
+event: reasoning
+data: {"text":"以"}
+
+event: reasoning
+data: {"text":"工具"}
+
+event: reasoning
+data: {"text":"定位"}
+
+event: reasoning
+data: {"text":"结果"}
+
+event: reasoning
+data: {"text":"为准"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"后续"}
+
+event: reasoning
+data: {"text":"将"}
+
+event: reasoning
+data: {"text":"先"}
+
+event: reasoning
+data: {"text":"调用"}
+
+event: reasoning
+data: {"text":"相关"}
+
+event: reasoning
+data: {"text":"工具"}
+
+event: reasoning
+data: {"text":"生成"}
+
+event: reasoning
+data: {"text":"图表"}
+
+event: reasoning
+data: {"text":"。"}
+
+event: reasoning
+data: {"text":"\n"}
+
+event: status
+data: {"stage":"tool","text":"正在生成图表","tool":"render_chart"}
+
+event: action
+data: {"actionType":"render_chart","chartId":"c_82_1796648192123","chartType":"line","seriesName":"1号泵电流反馈","showArea":false,"threshold":0,"title":"314 1号泵电流 · 12月6日停止前后10分钟","traceId":167,"yAxisName":"电流"}
+
+event: status
+data: {"stage":"thinking","text":"正在深度思考","tool":""}
+
+event: reasoning
+data: {"text":"Need"}
+
+event: reasoning
+data: {"text":" final"}
+
+event: reasoning
+data: {"text":" Chinese"}
+
+event: reasoning
+data: {"text":","}
+
+event: reasoning
+data: {"text":"Final"}
+
+event: reasoning
+data: {"text":" plain"}
+
+event: reasoning
+data: {"text":" text"}
+
+event: reasoning
+data: {"text":" output"}
+
+event: reasoning
+data: {"text":" with"}
+
+event: reasoning
+data: {"text":" no"}
+
+event: reasoning
+data: {"text":" markdown"}
+
+event: reasoning
+data: {"text":" is"}
+
+event: reasoning
+data: {"text":" required"}
+
+event: reasoning
+data: {"text":","}
+
+event: reasoning
+data: {"text":" conclusions"}
+
+event: reasoning
+data: {"text":" should"}
+
+event: reasoning
+data: {"text":" be"}
+
+event: reasoning
+data: {"text":" priorit"}
+
+event: reasoning
+data: {"text":"ized"}
+
+event: reasoning
+data: {"text":"."}
+
+event: reasoning
+data: {"text":" The"}
+
+event: reasoning
+data: {"text":" target"}
+
+event: reasoning
+data: {"text":" stop"}
+
+event: reasoning
+data: {"text":" time"}
+
+event: reasoning
+data: {"text":" is"}
+
+event: reasoning
+data: {"text":" "}
+
+event: reasoning
+data: {"text":"2"}
+
+event: reasoning
+data: {"text":"0"}
+
+event: reasoning
+data: {"text":"2"}
+
+event: reasoning
+data: {"text":"6"}
+
+event: reasoning
+data: {"text":"-"}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"2"}
+
+event: reasoning
+data: {"text":"-"}
+
+event: reasoning
+data: {"text":"0"}
+
+event: reasoning
+data: {"text":"6"}
+
+event: reasoning
+data: {"text":"."}
+
+event: reasoning
+data: {"text":" Current"}
+
+event: reasoning
+data: {"text":" data"}
+
+event: reasoning
+data: {"text":" ranges"}
+
+event: reasoning
+data: {"text":" from"}
+
+event: reasoning
+data: {"text":" "}
+
+event: reasoning
+data: {"text":"0"}
+
+event: reasoning
+data: {"text":"."}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"4"}
+
+event: reasoning
+data: {"text":" to"}
+
+event: reasoning
+data: {"text":" "}
+
+event: reasoning
+data: {"text":"2"}
+
+event: reasoning
+data: {"text":"3"}
+
+event: reasoning
+data: {"text":"."}
+
+event: reasoning
+data: {"text":"9"}
+
+event: reasoning
+data: {"text":"4"}
+
+event: reasoning
+data: {"text":" with"}
+
+event: reasoning
+data: {"text":" no"}
+
+event: reasoning
+data: {"text":" specified"}
+
+event: reasoning
+data: {"text":" unit"}
+
+event: reasoning
+data: {"text":","}
+
+event: reasoning
+data: {"text":" and"}
+
+event: reasoning
+data: {"text":" the"}
+
+event: reasoning
+data: {"text":" query"}
+
+event: reasoning
+data: {"text":" window"}
+
+event: reasoning
+data: {"text":" has"}
+
+event: reasoning
+data: {"text":" a"}
+
+event: reasoning
+data: {"text":" maximum"}
+
+event: reasoning
+data: {"text":" value"}
+
+event: reasoning
+data: {"text":" of"}
+
+event: reasoning
+data: {"text":" "}
+
+event: reasoning
+data: {"text":"6"}
+
+event: reasoning
+data: {"text":"5"}
+
+event: reasoning
+data: {"text":"."}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"0"}
+
+event: reasoning
+data: {"text":"."}
+
+event: reasoning
+data: {"text":" There"}
+
+event: reasoning
+data: {"text":" is"}
+
+event: reasoning
+data: {"text":" "}
+
+event: reasoning
+data: {"text":"6"}
+
+event: reasoning
+data: {"text":"3"}
+
+event: reasoning
+data: {"text":"."}
+
+event: reasoning
+data: {"text":"9"}
+
+event: reasoning
+data: {"text":"2"}
+
+event: reasoning
+data: {"text":"%"}
+
+event: reasoning
+data: {"text":" missing"}
+
+event: reasoning
+data: {"text":" data"}
+
+event: reasoning
+data: {"text":","}
+
+event: reasoning
+data: {"text":" and"}
+
+event: reasoning
+data: {"text":" only"}
+
+event: reasoning
+data: {"text":" one"}
+
+event: reasoning
+data: {"text":" stop"}
+
+event: reasoning
+data: {"text":" event"}
+
+event: reasoning
+data: {"text":" was"}
+
+event: reasoning
+data: {"text":" found"}
+
+event: reasoning
+data: {"text":" that"}
+
+event: reasoning
+data: {"text":" day"}
+
+event: reasoning
+data: {"text":"."}
+
+event: reasoning
+data: {"text":" The"}
+
+event: reasoning
+data: {"text":" user"}
+
+event: reasoning
+data: {"text":" in"}
+
+event: reasoning
+data: {"text":"quires"}
+
+event: reasoning
+data: {"text":" about"}
+
+event: reasoning
+data: {"text":" the"}
+
+event: reasoning
+data: {"text":" stop"}
+
+event: reasoning
+data: {"text":" time"}
+
+event: reasoning
+data: {"text":" and"}
+
+event: reasoning
+data: {"text":" curve"}
+
+event: reasoning
+data: {"text":","}
+
+event: reasoning
+data: {"text":" so"}
+
+event: reasoning
+data: {"text":" relevant"}
+
+event: reasoning
+data: {"text":" details"}
+
+event: reasoning
+data: {"text":" should"}
+
+event: reasoning
+data: {"text":" be"}
+
+event: reasoning
+data: {"text":" provided"}
+
+event: reasoning
+data: {"text":"."}
+
+event: reasoning
+data: {"text":" No"}
+
+event: reasoning
+data: {"text":" table"}
+
+event: reasoning
+data: {"text":"."}
+
+event: reasoning
+data: {"text":"\n"}
+
+event: status
+data: {"stage":"writing","text":"正在整理回答","tool":""}
+
+event: delta
+data: {"text":"已"}
+
+event: delta
+data: {"text":"定位"}
+
+event: delta
+data: {"text":"到"}
+
+event: delta
+data: {"text":" "}
+
+event: delta
+data: {"text":"3"}
+
+event: delta
+data: {"text":"1"}
+
+event: delta
+data: {"text":"4"}
+
+event: delta
+data: {"text":" 的"}
+
+event: delta
+data: {"text":" "}
+
+event: delta
+data: {"text":"1"}
+
+event: delta
+data: {"text":" "}
+
+event: delta
+data: {"text":"号"}
+
+event: delta
+data: {"text":"泵"}
+
+event: delta
+data: {"text":"在"}
+
+event: delta
+data: {"text":" "}
+
+event: delta
+data: {"text":"2"}
+
+event: delta
+data: {"text":"0"}
+
+event: delta
+data: {"text":"2"}
+
+event: delta
+data: {"text":"6"}
+
+event: delta
+data: {"text":"-"}
+
+event: delta
+data: {"text":"1"}
+
+event: delta
+data: {"text":"2"}
+
+event: delta
+data: {"text":"-"}
+
+event: delta
+data: {"text":"0"}
+
+event: delta
+data: {"text":"6"}
+
+event: delta
+data: {"text":" "}
+
+event: delta
+data: {"text":"0"}
+
+event: delta
+data: {"text":"6"}
+
+event: delta
+data: {"text":":"}
+
+event: delta
+data: {"text":"2"}
+
+event: delta
+data: {"text":"5"}
+
+event: delta
+data: {"text":":"}
+
+event: delta
+data: {"text":"0"}
+
+event: delta
+data: {"text":"6"}
+
+event: delta
+data: {"text":" "}
+
+event: delta
+data: {"text":"停止"}
+
+event: delta
+data: {"text":"，"}
+
+event: delta
+data: {"text":"电流"}
+
+event: delta
+data: {"text":"由"}
+
+event: delta
+data: {"text":"停止"}
+
+event: delta
+data: {"text":"前"}
+
+event: delta
+data: {"text":"的"}
+
+event: delta
+data: {"text":" "}
+
+event: delta
+data: {"text":"2"}
+
+event: delta
+data: {"text":"3"}
+
+event: delta
+data: {"text":"."}
+
+event: delta
+data: {"text":"9"}
+
+event: delta
+data: {"text":"4"}
+
+event: delta
+data: {"text":" "}
+
+event: delta
+data: {"text":"降至"}
+
+event: delta
+data: {"text":" "}
+
+event: delta
+data: {"text":"0"}
+
+event: delta
+data: {"text":"."}
+
+event: delta
+data: {"text":"1"}
+
+event: delta
+data: {"text":"4"}
+
+event: delta
+data: {"text":"，"}
+
+event: delta
+data: {"text":"低于"}
+
+event: delta
+data: {"text":"停止"}
+
+event: delta
+data: {"text":"判断"}
+
+event: delta
+data: {"text":"阈值"}
+
+event: delta
+data: {"text":" "}
+
+event: delta
+data: {"text":"0"}
+
+event: delta
+data: {"text":"."}
+
+event: delta
+data: {"text":"5"}
+
+event: delta
+data: {"text":"。"}
+
+event: delta
+data: {"text":"\n\n"}
+
+event: delta
+data: {"text":"停止"}
+
+event: delta
+data: {"text":"前后"}
+
+event: delta
+data: {"text":"各"}
+
+event: delta
+data: {"text":" "}
+
+event: delta
+data: {"text":"1"}
+
+event: delta
+data: {"text":"0"}
+
+event: delta
+data: {"text":" "}
+
+event: delta
+data: {"text":"分钟"}
+
+event: delta
+data: {"text":"窗口"}
+
+event: delta
+data: {"text":"为"}
+
+event: delta
+data: {"text":" "}
+
+event: delta
+data: {"text":"0"}
+
+event: delta
+data: {"text":"6"}
+
+event: delta
+data: {"text":":"}
+
+event: delta
+data: {"text":"1"}
+
+event: delta
+data: {"text":"5"}
+
+event: delta
+data: {"text":":"}
+
+event: delta
+data: {"text":"0"}
+
+event: delta
+data: {"text":"6"}
+
+event: delta
+data: {"text":" "}
+
+event: delta
+data: {"text":"至"}
+
+event: delta
+data: {"text":" "}
+
+event: delta
+data: {"text":"0"}
+
+event: delta
+data: {"text":"6"}
+
+event: delta
+data: {"text":":"}
+
+event: delta
+data: {"text":"3"}
+
+event: delta
+data: {"text":"5"}
+
+event: delta
+data: {"text":":"}
+
+event: delta
+data: {"text":"0"}
+
+event: delta
+data: {"text":"6"}
+
+event: delta
+data: {"text":"，"}
+
+event: delta
+data: {"text":"曲线"}
+
+event: delta
+data: {"text":"已"}
+
+event: delta
+data: {"text":"画出"}
+
+event: delta
+data: {"text":"。"}
+
+event: delta
+data: {"text":"窗口"}
+
+event: delta
+data: {"text":"内"}
+
+event: delta
+data: {"text":"最大值"}
+
+event: delta
+data: {"text":" "}
+
+event: delta
+data: {"text":"6"}
+
+event: delta
+data: {"text":"5"}
+
+event: delta
+data: {"text":"."}
+
+event: delta
+data: {"text":"1"}
+
+event: delta
+data: {"text":"0"}
+
+event: delta
+data: {"text":"，"}
+
+event: delta
+data: {"text":"出"}
+
+event: delta
+data: {"text":"现在"}
+
+event: delta
+data: {"text":" "}
+
+event: delta
+data: {"text":"0"}
+
+event: delta
+data: {"text":"6"}
+
+event: delta
+data: {"text":":"}
+
+event: delta
+data: {"text":"1"}
+
+event: delta
+data: {"text":"9"}
+
+event: delta
+data: {"text":":"}
+
+event: delta
+data: {"text":"1"}
+
+event: delta
+data: {"text":"0"}
+
+event: delta
+data: {"text":"；"}
+
+event: delta
+data: {"text":"最小值"}
+
+event: delta
+data: {"text":" "}
+
+event: delta
+data: {"text":"0"}
+
+event: delta
+data: {"text":"."}
+
+event: delta
+data: {"text":"1"}
+
+event: delta
+data: {"text":"4"}
+
+event: delta
+data: {"text":"，"}
+
+event: delta
+data: {"text":"出"}
+
+event: delta
+data: {"text":"现在"}
+
+event: delta
+data: {"text":"停止"}
+
+event: delta
+data: {"text":"时刻"}
+
+event: delta
+data: {"text":" "}
+
+event: delta
+data: {"text":"0"}
+
+event: delta
+data: {"text":"6"}
+
+event: delta
+data: {"text":":"}
+
+event: delta
+data: {"text":"2"}
+
+event: delta
+data: {"text":"5"}
+
+event: delta
+data: {"text":":"}
+
+event: delta
+data: {"text":"0"}
+
+event: delta
+data: {"text":"6"}
+
+event: delta
+data: {"text":"。"}
+
+event: delta
+data: {"text":"\n\n"}
+
+event: delta
+data: {"text":"补充"}
+
+event: delta
+data: {"text":"说明"}
+
+event: delta
+data: {"text":"："}
+
+event: delta
+data: {"text":"该"}
+
+event: delta
+data: {"text":"时段"}
+
+event: delta
+data: {"text":"数据"}
+
+event: delta
+data: {"text":"缺失"}
+
+event: delta
+data: {"text":"率"}
+
+event: delta
+data: {"text":"为"}
+
+event: delta
+data: {"text":" "}
+
+event: delta
+data: {"text":"6"}
+
+event: delta
+data: {"text":"3"}
+
+event: delta
+data: {"text":"."}
+
+event: delta
+data: {"text":"9"}
+
+event: delta
+data: {"text":"2"}
+
+event: delta
+data: {"text":"%"}
+
+event: delta
+data: {"text":"，"}
+
+event: delta
+data: {"text":"存在"}
+
+event: delta
+data: {"text":" "}
+
+event: delta
+data: {"text":"1"}
+
+event: delta
+data: {"text":"0"}
+
+event: delta
+data: {"text":" "}
+
+event: delta
+data: {"text":"个"}
+
+event: delta
+data: {"text":"非"}
+
+event: delta
+data: {"text":"数值"}
+
+event: delta
+data: {"text":"点"}
+
+event: delta
+data: {"text":"；"}
+
+event: delta
+data: {"text":"点位"}
+
+event: delta
+data: {"text":"字典"}
+
+event: delta
+data: {"text":"未"}
+
+event: delta
+data: {"text":"提供"}
+
+event: delta
+data: {"text":"电流"}
+
+event: delta
+data: {"text":"单位"}
+
+event: delta
+data: {"text":"，"}
+
+event: delta
+data: {"text":"因此"}
+
+event: delta
+data: {"text":"图"}
+
+event: delta
+data: {"text":"中"}
+
+event: delta
+data: {"text":"未"}
+
+event: delta
+data: {"text":"标注"}
+
+event: delta
+data: {"text":"单位"}
+
+event: delta
+data: {"text":"。"}
+
+event: delta
+data: {"text":"按"}
+
+event: delta
+data: {"text":"全天"}
+
+event: delta
+data: {"text":"扫描"}
+
+event: delta
+data: {"text":"，"}
+
+event: delta
+data: {"text":"仅"}
+
+event: delta
+data: {"text":"定位"}
+
+event: delta
+data: {"text":"到"}
+
+event: delta
+data: {"text":"这"}
+
+event: delta
+data: {"text":"一次"}
+
+event: delta
+data: {"text":"电流"}
+
+event: delta
+data: {"text":"跌落"}
+
+event: delta
+data: {"text":"停止"}
+
+event: delta
+data: {"text":"事件"}
+
+event: delta
+data: {"text":"。"}
+
+event: done
+data: {"latencyMs":55853,"messageId":82,"tokensIn":38384,"tokensOut":1803}
+

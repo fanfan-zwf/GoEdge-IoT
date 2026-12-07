@@ -25,18 +25,6 @@
         </el-form-item>
       </el-col>
       <el-col :span="8">
-        <el-form-item :label="t('s7.connectTimeout')">
-          <el-input v-model="driveForm.Connect_timeout" placeholder="10s" />
-        </el-form-item>
-      </el-col>
-      <el-col :span="8">
-        <el-form-item :label="t('s7.responseTimeout')">
-          <el-input v-model="driveForm.Response_timeout" placeholder="10s" />
-        </el-form-item>
-      </el-col>
-    </el-row>
-    <el-row :gutter="16">
-      <el-col :span="8">
         <el-form-item :label="t('s7.delayBetweenPolls')">
           <el-input v-model="driveForm.Delay_between_polls" placeholder="0s" />
         </el-form-item>
@@ -48,11 +36,6 @@
             <el-option :label="t('s7.connOP')" :value="2" />
             <el-option :label="t('s7.connBasic')" :value="3" />
           </el-select>
-        </el-form-item>
-      </el-col>
-      <el-col :span="8">
-        <el-form-item :label="t('s7.maxReconnectInterval')">
-          <el-input v-model="driveForm.Max_reconnect_interval" placeholder="30s" />
         </el-form-item>
       </el-col>
     </el-row>

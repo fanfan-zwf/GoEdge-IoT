@@ -4,16 +4,12 @@
  * 前后端各持一份正则，改任何一边都必须同步另一边，否则会出现「前端放行、后端 417」
  * 或反过来的割裂。每条常量都注明了对应的后端标识符，便于对照：
  *   - TAG_FORMAT          <- Regex_Tag_Format
- *   - CONVERSION_FORMAT   <- Regex_Conversion_Format
  *   - CONFIG_FORBIDDEN    <- Regex_Config_Forbidden
  *   - CONFIG_MAX_LENGTH   <- Config_Max_Length
  */
 
 /** 点位标识：//设备id//标识符 或 /标识符（后端 Regex_Tag_Format 原文） */
 export const TAG_FORMAT = "^(//[^/]+//[^/]+(/[^/]+)*|/[^/]+(/[^/]+)*)$";
-
-/** 换算表达式：空、"0" 或含变量 x 的表达式（可用 round2(x,2) 保留小数；后端 Regex_Conversion_Format 原文） */
-export const CONVERSION_FORMAT = "^(|0|[0-9a-zA-Z\\s\\+\\-\\*\\/\\.\\(\\),]*x[0-9a-zA-Z\\s\\+\\-\\*\\/\\.\\(\\),]*)$";
 
 /**
  * 配置内容禁止片段（后端 Regex_Config_Forbidden 原文，去掉行首 (?i) 改用 RegExp 的 i 标志）
@@ -28,7 +24,6 @@ export const CONFIG_FORBIDDEN =
 export const CONFIG_MAX_LENGTH = 4096;
 
 const tagRe = new RegExp(TAG_FORMAT);
-const conversionRe = new RegExp(CONVERSION_FORMAT);
 const configForbiddenRe = new RegExp(CONFIG_FORBIDDEN, "i");
 // 控制字符：允许 \t \n \r，其余 0x00-0x1f 一律拒绝（与后端 IndexFunc 的 r < 0x20 判断等价）
 const controlCharRe = /[\x00-\x08\x0b\x0c\x0e-\x1f]/;
@@ -86,8 +81,10 @@ export function checkTag(value: string): FormatIssue {
   return tagRe.test(value) ? "" : "tagFormat";
 }
 
-/** 换算表达式校验（后端 Regex_Conversion_Format：空、0、或含 x 的一元一次方程） */
+/** 换算表达式校验（前端仅做 SQL 注入防护，格式合法性由后端 expr 编译兆底） */
 export function checkConversion(value: string): FormatIssue {
   if (!value) return "";
-  return conversionRe.test(value) ? "" : "conversionFormat";
+  if (controlCharRe.test(value)) return "controlChar";
+  if (configForbiddenRe.test(value)) return "illegalChars";
+  return "";
 }

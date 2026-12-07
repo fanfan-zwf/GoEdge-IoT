@@ -101,7 +101,7 @@
 HTTP 请求
   ↓ allowAllCors        按 config.API.Header 逐条 Set；OPTIONS 直接 200 并 Abort
   ↓ Response_Use        ctx.Next() 后把 ctx["Response"] 包成 {Code,Msg,Data,Timestamp}
-  ↓ Auth_Middleware     免鉴权路径豁免 → Bearer token（含 WS 子协议位）→ HMAC 四头 → 否则 401
+  ↓ Auth_Middleware     免鉴权路径豁免 → 访问令牌（含 WS 子协议位）→ HMAC 四头 → 否则 401
   │                     写入 ctx：Access_Key、Log_Source、Log_Account_Id
   ↓ Rbac_Middleware     命中 instancePolicies → 实例级集中判定（缓冲 body）
   │                     否则 → CheckBizUser/CheckApiClient(主题) → 403/520
@@ -113,7 +113,9 @@ HTTP 请求
 | 通路 | 凭证 | 校验 |
 |------|------|------|
 | 服务间 | `X-AccessKey` + `X-Timestamp` + `X-Nonce` + `X-Signature` | `HMAC-SHA256(secret, timestamp‖nonce‖path‖body)`，输出**小写 hex**；时间窗口 `±60s`；nonce 按 access_key 隔离、TTL `120s`（=2×窗口）防重放；比较用 `hmac.Equal` 常量时间 |
-| 前端 | `Authorization: Bearer {access_token}`（WS 走子协议位） | Redis 取 `Auth_Token_Info`（JSON，含 `User_Id/Access_Key/IP/User_Agent/Issued_At`），校验 **IP 一致** |
+| 前端 | `F-IotCollector-accountToken: {access_token}`（WS 走子协议位）；刷新/登出另带 `F-IotCollector-refreshToken` | Redis 取 `Auth_Token_Info`（JSON，含 `User_Id/Access_Key/IP/User_Agent/Issued_At`），校验 **IP 一致** |
+
+> 令牌头统一用连字符（`-`）而非下划线（`_`）：HTTP 头名本身不区分大小写，Go 服务端会把收到的头规范化为 `F-Iotcollector-accounttoken`，浏览器 DevTools / CORS 预检的 `Access-Control-Request-Headers` 也按规范小写显示，这是协议/框架行为，`ctx.GetHeader` 仍能正确读取。之所以用连字符，是因为 nginx 默认 `underscores_in_headers off` 会直接丢弃含下划线的自定义头；本项目所有自定义头（含 HMAC 签名头）均为连字符，反代无需额外配置。
 
 - **AK/SK 凭据缓存**：`loadApiKeyCreds` cache-aside（Redis `ApiKey_Creds_TTL=30m`，未命中回源 MySQL）；
   管理端 add/update/reset-secret/内部 sync 会调 `refreshApiKeyCreds` 立即回源刷新；账号已删则清缓存。
@@ -161,8 +163,8 @@ HTTP 请求
 | 方法 | 路径 | 处理 |
 |------|------|------|
 | POST | `/api/v1.0/auth/login` | `api_auth_login`：`{access_key,password}` → 令牌 + roles/permissions |
-| POST | `/api/v1.0/auth/logout` | `api_auth_logout`：尽力而为删 access（+可选 `refresh_token`），**恒 200** |
-| POST | `/api/v1.0/auth/refresh-token` | `api_auth_refresh`：`{refresh_token}` → 轮换双令牌 |
+| POST | `/api/v1.0/auth/logout` | `api_auth_logout`：尽力而为删 access（+请求头 `F-IotCollector-refreshToken` 可选的 refresh），**恒 200** |
+| POST | `/api/v1.0/auth/refresh-token` | `api_auth_refresh`：请求头 `F-IotCollector-refreshToken`（兼容请求体 `refresh_token`）→ 轮换双令牌 |
 | POST | `/api/v1.0/internal/sync-aksk` | `api_internal_sync_aksk`：`{accounts:[…]}` 按 access_key upsert `api_key`，随后刷新验签缓存 |
 
 > `sync-aksk` **无鉴权**，只能靠网络隔离/反向代理限制来源；不要把它暴露到公网。
@@ -214,7 +216,7 @@ HTTP 请求
 | `apikey` | `/config/apikey/{query,count,add,update,reset-secret,del}` | `add` 时服务端用 `security.GenKey(Secret_Bytes=24)` 生成 SK；**`update` 不改 SK**（要换必须 `reset-secret`）；列表/详情**不回显** `secret_key` |
 | `user` | `/config/user/{query,count,add,update,del}` | `password` 明文入参、服务端 **bcrypt** 存 `Login_Pwd_Hash`；`update` 时 `password` 为空 = 保持原密码 |
 
-- 两个资源的 TTL 字段都是 `conv.Duration`（`"15m0s"` 形式），空/0 = 用默认值；`expire_at` 零值 = 永不过期。
+- 两个资源的 TTL 字段都是 `conv.Duration`（`"15m0s"` 形式），空/0 = 用默认值；`expire_at` 收 `"YYYY-MM-DDTHH:mm:ss"`（**服务端本地墙钟，原样落库**）或带偏移的 RFC3339，空/null = 永不过期。前端日期选择器直接提交墙钟串，不做 `toISOString()` 时区换算（否则浏览器与服务端时区不一致时会整体偏移）。
 - **`/config/user`、`/config/apikey` 不在 `instancePolicies` 里**，只有接口级权限，没有"按账号行"的细粒度授权。
 
 ### 4.5 RBAC 管理端（`rbac_admin.go`，组前缀 `/api/v1.0/config/rbac`）

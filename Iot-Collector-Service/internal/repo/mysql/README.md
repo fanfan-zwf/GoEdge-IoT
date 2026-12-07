@@ -1,10 +1,10 @@
-# `internal/repo/mysql` — MySQL 持久层：连接、表结构自校验、全部业务 SQL
+# `internal/repo/mysql` — MySQL 持久层：连接、表结构只读比对、全部业务 SQL
 
 上级文档：[服务总览 README](../../../README.md)
 
 本包是服务唯一的配置/账号/日志存储入口，向上暴露两类能力：
 
-1. **表结构自维护**（`schema.go`）：启动时对比"程序预期规则"与真实库，缺表自动建、缺列自动加、AUTO_INCREMENT 自动修，其余不一致直接 `panic`。
+1. **表结构比对**（`schema.go`）：启动时把"程序预期规则"与真实库逐项对比，**只读、不执行任何 DDL**；有差异就汇总打日志后 `panic`。表由部署时导入的 SQL 创建（见第五节末尾的部署口径）。
 2. **业务 DAO**（`business*.go` / `rbac*.go`）：`Xxx__Query / Count / Search / Add / Update / Del / Sync` 七件套 + 账号、日志、标签树、RBAC 四组专用函数。
 
 > 依赖方向：`handler` / `service/*` → `repo/mysql`。本包**不 import** 任何其他 `internal/*` 包，只依赖标准库与 `go-sql-driver/mysql`。
@@ -16,7 +16,7 @@
 | 文件 | 行数 | 职责 |
 |---|---|---|
 | `mysql.go` | 65 | `var DB *sql.DB`、`Init_sql(dsn)`、包级 `init()`（连不上即 panic）、`Close()`、`Example()` |
-| `schema.go` | 693 | `ColumnRule`/`TableRule`、`expectTableRules`（10 张表）、`CheckAndFixTableStructure`、`CheckSqlStructure`、建表/加列/改自增 SQL 拼装 |
+| `schema.go` | 557 | `ColumnRule`/`TableRule`、`expectTableRules`（17 张表）、`checkTableStructure`（只读比对单表）、`CheckSqlStructure`（汇总差异后 panic）；**不含任何建表/加列/改表 SQL** |
 | `business.go` | 2830 | 采集侧四张配置表（Drive/Point/Alarm/History）+ `Alarm_Data` + `APP_Config` 的 CRUD/Sync/Count/Search；三条校验正则；`logErrorThrottled`；**尾部保留旧 `Account__*` 函数族** |
 | `business_account.go` | 536 | 现役账号 DAO：`User__*`（`user_account`）与 `ApiKey__*`（`api_key`）两套，含 `ApiKey__Sync`、`ApiKey__AccessKeysByIds`、TTL 归一化 |
 | `business_log.go` | 262 | 单表 `log_operate` 的读写与多维过滤：`Log_Source.Operator()` 生成操作人、`Log_Type`/`Log_Operate` 文本枚举、`Log_Filter` |
@@ -29,16 +29,14 @@
 ## 二、⚠️ 最容易踩的坑
 
 1. **`init()` 里连不上 MySQL 直接 `panic`，不是返回错误。**
-   `mysql.go` 的包级 `init()` 依次执行 `Init_sql(config.GlobalConfig.SQL.Link)` → 失败 `panic(err)` → 成功后 `CheckSqlStructure()`。也就是说：**任何 import 了本包的二进制（包括 `go test`、临时脚本）在启动瞬间就要求 MySQL 可用**。想跑不依赖 DB 的单测必须用 build tag 或把逻辑抽到不 import 本包的层。
+   `mysql.go` 的包级 `init()` 依次执行 `Init_sql(config.Config.MYSQL.Dsn)` → 失败 `panic(err)` → 成功后 `CheckSqlStructure()`。也就是说：**任何 import 了本包的二进制（包括 `go test`、临时脚本）在启动瞬间就要求 MySQL 可用**。想跑不依赖 DB 的单测必须用 build tag 或把逻辑抽到不 import 本包的层。
 
-2. **表结构"部分不一致"会被静默修复，"另一部分不一致"会炸进程。**
-   自动修复：缺表 → `CREATE TABLE`；缺列 → `ALTER TABLE ADD COLUMN`；`AUTO_INCREMENT` 属性不符 → `ALTER TABLE … MODIFY COLUMN`。
-   直接 `panic`：列类型不同、非空约束不同、主键不同、默认值不同（且不满足豁免条件）、规则本身非法（自增列不是主键、自增列类型非整型等）。
-   **手工作坊里"手动改过一列类型"是启动失败最常见的原因**，改前先确认与 `expectTableRules` 一致。
+2. **表结构与 `expectTableRules` 不一致 = 启动失败，程序不会替你改库。**
+   比对维度只有这几个：表存在性、列存在性、列类型、非空、主键/自增、默认值（有豁免）。缺表、缺列、类型不同、非空不同、主键不同、默认值不匹配 → 全部记为差异，日志打完后 `panic`。
+   **手工作坊里"手动改过一列类型"是启动失败最常见的原因**，改前先确认与 `expectTableRules` 一致；改完库要同步改规则（或反过来）。
 
-3. **RBAC 的 8 张表不在 `schema.go` 自维护列表里。**
-   `t_biz_role`、`t_api_role`、`t_permission`、`t_role_permission`、`t_biz_user_role`、`t_api_client_role`、`t_direct_permission` 只存在于根目录的备份 SQL（`iot-collector-server_backup_20261120_235444.sql`）。
-   后果：**在全新空库上启动，配置表会自动建好，但 RBAC 表不会**，`LoadEffectiveRules` 查询会报表不存在，而 RBAC 是 deny-by-default + fail-closed，于是所有业务接口返回 `520`。新库必须先导入备份 SQL 或手工建表。
+3. **`IsIndex` / `IsUnique` 只是结构声明，索引完全不参与比对。**
+   比对走 `information_schema.COLUMNS`，看不到索引。RBAC 那几张表赖以幂等的**复合唯一键**（如 `t_role_permission(role_type,role_id,perm_id)`）也无法用 `ColumnRule` 表达 —— 它由部署 SQL 保证。所以"启动比对通过"不等于"库完全正确"：缺索引时 `ON DUPLICATE KEY UPDATE` 会静默插重复行而不是报错。部署务必用整库 dump，不要自己手敲 DDL。
 
 4. **`idScope ...[]uint` 是可变形参，"不传"和"传空切片"含义相同且不等于"无权限"。**
    `applyIdScope` 里 `len(idScope)==0` 恒等价于"不加过滤 = 全量"。"授权集为空"这种真·无权场景由中间件提前判 `403`，**根本不会走到 DAO**。所以给 DAO 传 `[]uint{}` 千万别指望它返回空结果集——那会拖全表。调用方必须自己保证：要么有完整权限、要么有非空 id 集。
@@ -81,14 +79,14 @@ func Init_sql(dsn string) error {
 }
 
 func init() {
-    if err := Init_sql(config.GlobalConfig.SQL.Link); err != nil { panic(err) }
-    CheckSqlStructure()
+    if err := Init_sql(config.Config.MYSQL.Dsn); err != nil { panic(err) }
+    CheckSqlStructure()   // 只读比对，有差异即 panic
 }
 ```
 
 > 注意：`init()` 引用了 `internal/config`，因此本包**并非严格零依赖**——它只依赖配置，不依赖任何其他业务层。`Close()` 是 nil-safe 的，可安全重复调用。
 
-DSN 来自 `configs/config.yaml` 的 `sql.link`，详见 [internal/config README](../../config/README.md)。
+DSN 来自 `configs/config.yaml` 的 `MYSQL.dsn`，详见 [internal/config README](../../config/README.md)。
 
 ---
 
@@ -98,12 +96,12 @@ DSN 来自 `configs/config.yaml` 的 `sql.link`，详见 [internal/config README
 
 | 字段 | 含义 | 校验行为 |
 |---|---|---|
-| `ColumnName` | 列名 | 缺失 → 自动 `ADD COLUMN`；禁止用它新增自增列/主键列 |
-| `ColumnType` | 如 `int unsigned`、`varchar(300)`、`json` | 不符 → **panic**（大小写/空白归一后比较） |
-| `IsAutoInc` | 程序预期是否自增 | 不符 → 自动 `ALTER TABLE … MODIFY COLUMN` 修正 |
+| `ColumnName` | 列名 | 缺失 → 记差异并 **panic**（不自动 `ADD COLUMN`） |
+| `ColumnType` | 如 `int unsigned`、`varchar(300)`、`json` | 不符 → **panic** |
+| `IsAutoInc` | 程序预期是否自增 | 不符 → **panic**（不再自动 `MODIFY COLUMN` 修正） |
 | `IsRequired` | 是否 `NOT NULL` | 不符 → **panic** |
-| `IsPrimaryKey` | 是否主键（自增列必须为 `true`） | 不符 → **panic**；规则非法 → **panic** |
-| `IsIndex` / `IsUnique` | 普通索引 / 唯一索引 | 用于建表，已存在表上不强制回改 |
+| `IsPrimaryKey` | 是否主键（自增列必须为 `true`） | 不符 → **panic**；规则非法（多个自增列、自增列非主键）→ **panic** |
+| `IsIndex` / `IsUnique` | 普通索引 / 唯一索引 | **仅作声明，不参与比对**；索引（含复合唯一键）全部由部署 SQL 保证 |
 | `DefaultValue` | `""`=无默认值；纯数字按字面量；其他字符串自动加单引号；`CURRENT_TIMESTAMP` 特殊处理 | 不符 → **panic**，但有豁免（见下） |
 
 **默认值豁免规则**（避免"MySQL 8 可空列默认 NULL"这类无害差异炸启动）：
@@ -111,9 +109,9 @@ DSN 来自 `configs/config.yaml` 的 `sql.link`，详见 [internal/config README
 - 非空列：实际默认值 `""` 与 `"NULL"` 均视为匹配；
 - 自增列：恒匹配，不比默认值。
 
-表注释（`TableComment`）的校验代码已被整段注释掉，改表注释不会触发不一致。
+表注释不参与比对：`TableRule` 只有 `TableName` + `Columns`，改表注释不会触发不一致。
 
-### 4.2 10 张自维护表
+### 4.2 17 张比对表（10 张业务表 + 7 张 RBAC 表）
 
 | 表 | 用途 | 关键约束 |
 |---|---|---|
@@ -124,11 +122,18 @@ DSN 来自 `configs/config.yaml` 的 `sql.link`，详见 [internal/config README
 | `Alarm_Config` | 报警规则 | `Tag varchar(300)` **UNIQUE**（这里的 Tag 是规则名，不是点位标识） |
 | `Alarm_Data` | 报警触发记录 | 仅 `Alarm_Id`/`Status`/`Time`，**无 idScope 过滤** |
 | `History_Config` | 历史落库周期配置 | `Point_Id` 索引 |
-| `user_account` | 网页登录账号（Bearer 通路） | `Access_Key` UNIQUE；`Login_Pwd_Hash` bcrypt；TTL 列是 `varchar(32)` 存 `time.Duration` 字符串（`15m0s` / `168h0m0s`） |
+| `user_account` | 网页登录账号（访问令牌通路） | `Access_Key` UNIQUE；`Login_Pwd_Hash` bcrypt；TTL 列是 `varchar(32)` 存 `time.Duration` 字符串（`15m0s` / `168h0m0s`） |
 | `api_key` | AK/SK 接口账号（HMAC 通路） | `Access_Key` UNIQUE；`Secret_Key varchar(128)` 仅新增/重置时一次性返回 |
 | `log_operate` | 全通路共用的一张操作日志 | `Type`/`Operate` 为 **`varchar(20)` 文本枚举**（存 `drive`/`write` 这种可读值，不用数字）；`Operator varchar(64)`（`user:1`/`aksk:1`/`internalmqtt`）索引；`Content text`；`Ip varchar(45)` 允许空串（MQTT 通路无来源 IP） |
+| `t_permission` | RBAC 权限字典 | `id bigint unsigned` 自增主键；`perm_code` 单列唯一；`topic_key`/`match_sort`/`effect`；`create_time`/`update_time` 默认 `CURRENT_TIMESTAMP`（库上 update_time 还带 `ON UPDATE`，该属性不比） |
+| `t_biz_role` / `t_api_role` | 业务角色（链路一）/ API 角色（链路二） | 结构完全相同：`role_code` 唯一 + `role_name`/`sort`/`status`/`remark` + 两个时间列 |
+| `t_role_permission` | 角色-权限绑定 | 唯一键是 **(role_type, role_id, perm_id) 复合键**，只能在 SQL 里体现；`role_type` 1=业务 2=API |
+| `t_direct_permission` | 直接授权（预留） | 库上唯一键 (subject_type, subject_id, perm_id)；`subject_type` 1=业务用户 2=API 客户端 |
+| `t_biz_user_role` / `t_api_client_role` | 主体-角色绑定 | 分别指向 `user_account.Id` / `api_key.Id`；库上唯一键 (user_id, role_id) / (client_id, role_id)；`expire_at` 可空（NULL=长期有效） |
 
-> 全库混用两种命名风格：配置类是 `PascalCase`（`Drive_Config`），账号/日志/标签树是 `snake_case`（`user_account`、`log_operate`、`tag_tree`）。SQL 里统一用反引号包裹，改表名时注意 `business_tagtree.go` 等处直接写死的字符串。
+> 全库混用两种命名风格：配置类是 `PascalCase`（`Drive_Config`），账号/日志/标签树/RBAC 是 `snake_case`（`user_account`、`log_operate`、`tag_tree`、`t_*`，且 RBAC 列名全小写）。SQL 里统一用反引号包裹，改表名时注意 `business_tagtree.go` 等处直接写死的字符串。
+
+> **部署口径**：目标库直接从现有环境复制（整库 `mysqldump` 导入）即可，导入后启动只做比对。库里有而规则里没有的表（如旧 `account` 残留表）不会报错——比对是单向的：只检查"程序需要的东西存在且形态正确"。
 
 ---
 
@@ -233,7 +238,7 @@ func Log_Del(ids ...uint) error                             // Id=0 视为非法
 - `Content` 扫描用 `sql.NullString`（旧数据可能是 NULL）；排序一律 `ORDER BY Id DESC`，`Count` 也沿用带 `LIMIT ?, ?` 的项目口径。
 - handler 侧截断上限与之对应：`Log_Content_Max=8000`、`Log_Operator_Max=64`、`Log_Ip_Max=45`，见 [handler README](../../handler/README.md)。
 - **旧的 6 张分表（`log_{aksk,user}_{config,login,write}`）已废弃**：历史数据已按 `Create_Time` 归并进 `log_operate`（操作人由 `CONCAT` 生成，登陆/写值行用 `JSON_OBJECT` 补 `Content`），旧表已 DROP。
-- `Type`/`Operate` 曾为 `tinyint`，已改为 `varchar(20)` 文本枚举：因 `CheckSqlStructure` **只建不改**（列类型不一致直接 panic），
+- `Type`/`Operate` 曾为 `tinyint`，已改为 `varchar(20)` 文本枚举：因 `CheckSqlStructure` **只比对不修改**（列类型不一致直接 panic），
   那步变更靠手工 SQL 完成：先 `ALTER TABLE … MODIFY`（数字自动变字符串），再 `UPDATE … CASE` 映射成英文值，并补上 `idx_operate`。
   以后改这两列只改常量，不需再动 DDL。
 
@@ -299,21 +304,24 @@ Config_Max_Length         = 4096
 
 ```
 package mysql 的 init()
-  └─ Init_sql(config.SQL.Link)      失败 → panic（连接串/网络/权限）
+  └─ Init_sql(config.Config.MYSQL.Dsn)   失败 → panic（连接串/网络/权限）
        └─ sql.Open + 4 项池参数 + PingContext(5s)
-  └─ CheckSqlStructure()            遍历 expectTableRules
-       └─ CheckAndFixTableStructure(每表)
-            ├─ 表不存在 → CREATE TABLE（含索引/唯一键/默认值）
-            ├─ 缺列     → ALTER TABLE ADD COLUMN（拒绝补自增列/主键列 → panic）
-            ├─ 自增不符 → ALTER TABLE MODIFY COLUMN
-            └─ 类型/非空/主键/默认值不符 → panic
+  └─ CheckSqlStructure()            遍历 expectTableRules（17 张），全程只读
+       └─ checkTableStructure(每表)
+            ├─ 规则自检：多个自增列 / 自增列非主键 / 非法类型 → 直接记差异
+            ├─ 表不存在 → 记差异（不建表）
+            ├─ 列缺失   → 记差异（不加列）
+            └─ 类型/非空/主键/自增/默认值不符 → 记差异
+       └─ 汇总全部差异 → 逐条打 ERROR 日志 → total>0 则 panic（一次看完整清单）
 ```
 
 | 现象 | 定位 | 处理 |
 |---|---|---|
-| 启动即 `panic: … connection refused` / `Access denied` | `Init_sql` | 检查 `configs/config.yaml` 的 `sql.link`；注意是 `init()` 触发，报错栈里没有 main |
-| `panic: 列 Xxx 类型不匹配 期望 varchar(300) 实际 varchar(255)` | `CheckAndFixTableStructure` | 手工 `ALTER TABLE … MODIFY COLUMN` 对齐规则，或改规则并同步备份 SQL |
-| 所有业务接口 `520` | RBAC 表缺失（坑 3） | 导入 `iot-collector-server_backup_*.sql` 建 8 张 RBAC 表 |
+| 启动即 `panic: … connection refused` / `Access denied` | `Init_sql` | 检查 `configs/config.yaml` 的 `MYSQL.dsn`；注意是 `init()` 触发，报错栈里没有 main |
+| `ERROR 表结构不符合预期 \| 表=X \| 字段[Y]：类型不匹配（预期…实际…）` + `panic: 数据库结构校验未通过：共 N 处差异` | `CheckSqlStructure` | 两边对齐：要么手工 `ALTER TABLE … MODIFY` 把库改回规则预期，要么改 `expectTableRules` 并同步更新部署用的整库 dump |
+| `表=… \| 表不存在（程序不自动建表，请先导入正确的库结构）` | `CheckSqlStructure` | 部署库不完整（常见于只建了业务表、没建 RBAC 表）；导入整库 dump |
+| 比对通过但 RBAC 绑定出现重复行 | 索引不在比对范围（坑 3） | dump 丢了 `UNIQUE` 索引；`SHOW CREATE TABLE` 核对复合唯一键 |
+| 所有业务接口 `520` | RBAC fail-closed（deny-by-default + 查不到规则即拒） | 先确认 RBAC 7 张表存在且有数据；表缺失现在会在启动阶段就 panic，不再拖到运行期 520 |
 | 云端同步后驱动名称空白 | `Drive_Config__Sync` 漏 `Name`（坑 5） | 补字段，或改用 `Drive_Config__Add` 路径 |
 | 某条点位配置保存报"含非法字符" | `Regex_Config_Forbidden`（坑 7） | 去掉单引号/反引号/`--`/SQL 关键字整词 |
 | 全量导出很慢/内存高 | 用了 `__Query` 而非 `__Query_Callback` | 大数据量一律走 Callback 流式版本 |
@@ -323,9 +331,9 @@ package mysql 的 init()
 
 ## 八、扩展指引
 
-**新增一张自维护表**：在 `expectTableRules` 追加 `TableRule`（第一列必须 `IsAutoInc + IsPrimaryKey + int unsigned`），然后写对应的 `Xxx__*` 七件套。**若该表要参与 RBAC 行级过滤，Query/Count/Search 必须留 `idScope ...[]uint` 形参并在拼 WHERE 之前调用 `applyIdScope`**，否则分页与 total 口径会不一致。
+**新增一张表**：顺序是"先 SQL 后规则"——先在部署用的整库 dump 里把表建好（含索引/唯一键），再在 `expectTableRules` 追加 `TableRule`（第一列必须 `IsAutoInc + IsPrimaryKey`），然后写对应的 `Xxx__*` 七件套。只改规则不建表，启动会直接报"表不存在"。**若该表要参与 RBAC 行级过滤，Query/Count/Search 必须留 `idScope ...[]uint` 形参并在拼 WHERE 之前调用 `applyIdScope`**，否则分页与 total 口径会不一致。
 
-**新增一类日志来源**：在 `Log_Source` 加常量 + 在 `meta()` 加 case + 在 `expectTableRules` 加三张表规则。三处缺一会走到 `default` 分支报"未知日志来源"。
+**新增一类日志来源**：在 `Log_Source` 加常量 + 在 `meta()` 加 case 即可，**不需要动 DDL 也不需要改 `expectTableRules`**（全通路共用 `log_operate` 一张表）。两处缺一会走到 `default` 分支报"未知日志来源"。
 
 **校验规则变更**：`Regex_*` 三个常量是全服务的单一事实源，同时被 `internal/driver/*`、`internal/handler/*` 与前端引用，改动前先全局搜索。
 

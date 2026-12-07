@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strconv"
 
 	"github.com/expr-lang/expr"
 )
@@ -41,6 +42,40 @@ func toFloat64(v any) (float64, bool) {
 	}
 }
 
+// exprParseInt 注册给 expr 的自定义函数：parseInt(数字, 进制)
+// 将十进制数值转换为指定进制的数字表示。
+// 例：parseInt(38, 16) → 38 的十六进制为 "26" → 返回 26；
+//
+//	parseInt(38, 2) → 38 的二进制为 "100110" → 返回 100110。
+func exprParseInt(params ...any) (any, error) {
+	if len(params) < 1 || len(params) > 2 {
+		return nil, fmt.Errorf("parseInt 需要 1~2 个参数，实际 %d 个", len(params))
+	}
+	base := 10
+	if len(params) == 2 {
+		b, ok := toFloat64(params[1])
+		if !ok {
+			return nil, fmt.Errorf("parseInt 第 2 个参数（进制）需为数值，实际 %T", params[1])
+		}
+		base = int(b)
+		if base < 2 || base > 36 {
+			return nil, fmt.Errorf("parseInt 进制需在 2~36 之间，实际 %d", base)
+		}
+	}
+	// 获取十进制整数值
+	v, ok := toFloat64(params[0])
+	if !ok {
+		return nil, fmt.Errorf("parseInt 第 1 个参数需为数值，实际 %T", params[0])
+	}
+	// 转为指定进制的字符串表示，再解析回数值
+	s := strconv.FormatInt(int64(math.Trunc(v)), base)
+	result, err := strconv.ParseInt(s, 10, 64)
+	if err != nil {
+		return nil, fmt.Errorf("parseInt(%d, %d) 转换失败: %w", int64(math.Trunc(v)), base, err)
+	}
+	return int(result), nil
+}
+
 // exprRound2 注册给 expr 的自定义函数：round2(x) 四舍五入取整，round2(x, n) 保留 n 位小数。
 // expr 内置 round/floor/ceil 只能取整、无法指定位数，故在此扩展，供 Conversion 换算表达式使用。
 func exprRound2(params ...any) (any, error) {
@@ -64,7 +99,7 @@ func exprRound2(params ...any) (any, error) {
 }
 
 // ExpressionCalc 正向换算：用 expr 引擎计算表达式
-// conversion 为包含变量 x 的表达式，如 `x*2+10`、`x/100.0*3600`，也可用 `round2(x/3, 2)` 保留 2 位小数
+// conversion 为包含变量 x 的表达式，如 `x*2+10`、`x/100.0*3600`，也可用 `round2(x/3, 2)` 保留 2 位小数，`parseInt(x, 16)` 按进制取整
 // 传入 x 值，返回计算结果
 func ExpressionCalc(x float64, conversion string) (float64, error) {
 	program, err := expr.Compile(conversion,
@@ -72,6 +107,11 @@ func ExpressionCalc(x float64, conversion string) (float64, error) {
 		expr.Function("round2", exprRound2,
 			new(func(any) any),
 			new(func(any, any) any),
+		),
+		// parseInt 返回 int（非 float64），保证表达式中 int % int 等整数运算能通过 expr 编译期类型检查
+		expr.Function("parseInt", exprParseInt,
+			new(func(any) int),
+			new(func(any, any) int),
 		),
 	)
 	if err != nil {

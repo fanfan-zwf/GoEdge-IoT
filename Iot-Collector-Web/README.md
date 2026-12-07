@@ -2,6 +2,8 @@
 
 工业物联网边缘采集服务的**前端管理台**：基于 `vue-pure-admin`（Vue 3 + Vite + Element Plus + TypeScript）精简改造，对接后端 [`Iot-Collector-Service`](../Iot-Collector-Service/README.md) 的 HTTP/WebSocket 接口，提供驱动、点位、报警、历史、权限（RBAC）、账号 / APIKey、系统信息与系统配置等管理页面。
 
+> 平台定位：本前端与采集后端可**独立部署**，也可作为 [GoEdge-IoT](../README.md) 的边缘采集管理台；组态 / 媒体 / AI / 视频请使用 [Iot-Core-Web](../Iot-Core-Web/README.md)。
+
 > 🌐 **在线 Demo**：<http://collector.demo.zwf.fan/> —— **前后端一体化部署**的完整系统演示实例，可直接打开体验驱动/点位/报警/历史/RBAC 等全部功能；数据为演示环境，请勿用于生产。
 
 > 本文件是**前端总览入口**。每个模块都有独立 README，请从下方 [🧭 模块导航](#-模块导航) 点进去。
@@ -161,10 +163,14 @@ npm run preview
 ## 🤝 与后端的约定
 
 - **响应信封**：后端统一返回 `{Code,Msg,Data,Timestamp}`，`Code` 2xx 成功；全局响应拦截器已按 code 弹消息并 `reject` 非 2xx，业务层直接取 `.Data`。
-- **鉴权**：Bearer `access_token` 自动注入，401 单飞刷新 + 重放一次，刷新失败登出（`src/api/config.ts`）。
+- **鉴权**：`access_token` 自动注入 `F-IotCollector-accountToken` 请求头，刷新令牌走 `F-IotCollector-refreshToken` 请求头；401 单飞刷新 + 重放一次，刷新失败登出（`src/api/config.ts`）。
+- **头名规范**：令牌头用连字符（`-`）而非下划线（`_`）；HTTP 头名不区分大小写，DevTools 或 Go 日志里显示为 `F-Iotcollector-accounttoken` 属于规范化显示，不是发送错名字。
+- **反向代理**：所有自定义头（令牌头与 `X-AccessKey` 等签名头）均为连字符，nginx 反代无需开启 `underscores_in_headers`。
 - **字段格式校验**：`src/utils/configFormat.ts` 是后端 `Point/Drive_Config` 校验正则的前端镜像，改后端正则必须同步这里，否则"前端能提交、后端回 417"。
 - **RBAC topic_key**：权限规则的主题式匹配串需与后端 [pkg/rbac](../Iot-Collector-Service/pkg/rbac/README.md) 的分段/通配语义一致。
 
 ## 📄 许可证
 
-本项目基于 vue-pure-admin（[MIT](./LICENSE)）改造。上游版权：© 2020-present, pure-admin。
+本项目基于 [vue-pure-admin](https://github.com/pure-admin/vue-pure-admin)（MIT）改造，上游版权：© 2020-present, pure-admin。
+
+平台整体（含本前端）采用仓库根目录 [LICENSE](../LICENSE) 中的 **GNU AGPL-3.0** 许可证；第三方依赖许可见 [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md)。

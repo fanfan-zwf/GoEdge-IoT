@@ -185,6 +185,10 @@ type wsClient struct {
 	send   chan []model.Value_type // 传原始结构体，writePump 中批量序列化
 	points map[uint]bool           // 订阅的点位 ID 集合
 
+	// snapshot 连接建立时的订阅点位当前值全量快照，由 writePump 作为首帧发出，
+	// 之后的 send 数据（变化值）因此一定晚于快照到达前端
+	snapshot []model.Value_type
+
 	// done 用于通知 writePump 退出：writePump 平时阻塞在 select 上，仅靠 conn.Close()
 	// 叫不醒它（要等到下一条数据或 30s 心跳才报错），服务关闭时就会留下挂死的协程。
 	// 不能改成 close(send)：订阅回调对已关闭 channel 发数据会 panic。
@@ -242,6 +246,10 @@ func init() {
 // api_point_ws WebSocket 实时点位推送（只读）
 // GET /api/v1.0/point/ws?points=["//0001//AI01","//0001//A10"]
 // URL 参数 points: 点位标识 Tag 的 JSON 数组；仍兼容旧的点位 id 数组 [1,2,3]，两种可混用
+//
+// 推送顺序：连接建立后先推一帧订阅点位的当前值全量快照，之后只推发生变化的值，
+// 每帧都是 []model.Value_type 的 JSON 数组。HTTP 的 /point/read/value 保留不变，
+// 供前端按需主动取值（WS 可用时可直接依赖首帧快照，不必再取一次）。
 func api_point_ws(ctx *gin.Context) {
 	// 解析 URL 中的点位 JSON 数组（元素可为 Tag 字符串或点位 id 数字）
 	pointsStr := ctx.Query("points")
@@ -307,6 +315,9 @@ func api_point_ws(ctx *gin.Context) {
 		return
 	}
 
+	// 取订阅点位的当前值快照。必须在拿 wsManager 锁后、注册前读：
+	// 若先读快照再注册，两者之间发生的值变化会因客户端尚未注册而被跳过，
+	// 前端就会一直停在快照里的旧值，直到该点位下次变化。
 	client := &wsClient{
 		conn:   conn,
 		send:   make(chan []model.Value_type, 256),
@@ -314,12 +325,19 @@ func api_point_ws(ctx *gin.Context) {
 		done:   make(chan struct{}),
 	}
 
-	// 注册客户端
+	// 注册客户端（订阅回调推变化值时持 RLock，持 Lock 期间不会有人往 send 里塞数据）
 	wsManager.mu.Lock()
+	snapshot := collector.Value_Map__Query_list(pointIdList)
 	wsManager.clients[client] = true
 	wsManager.mu.Unlock()
 
-	log.Printf("INFO WebSocket 连接建立，订阅点位: %v", pointIds)
+	// Tag 补全可能要查库，放在锁外：连接尚未开始写，这里改 snapshot 不会与 writePump 冲突
+	fillValueTags(snapshot) // 缓存里的老数据可能没带 Tag，按 id 补全
+	for _, v := range snapshot {
+		client.snapshot = append(client.snapshot, v.Value_type)
+	}
+
+	log.Printf("INFO WebSocket 连接建立，订阅点位: %v，快照 %d 条", pointIds, len(client.snapshot))
 
 	// 启动写入协程（服务端→客户端）
 	go client.writePump()
@@ -431,6 +449,19 @@ func (c *wsClient) writePump() {
 		c.conn.Close()
 		log.Printf("INFO WebSocket 连接关闭")
 	}()
+
+	// 首帧：订阅点位的全量当前值。在进入循环前发完，之后 channel 里的变化值
+	// 必定晚于快照到达，前端按到达顺序覆盖当前值就不会出现回退。
+	if len(c.snapshot) > 0 {
+		data, err := json.Marshal(c.snapshot)
+		if err != nil {
+			return
+		}
+		if err := c.writeMsg(websocket.TextMessage, data); err != nil {
+			return
+		}
+		c.snapshot = nil // 只发一次，不再占着快照内存
+	}
 
 	for {
 		select {

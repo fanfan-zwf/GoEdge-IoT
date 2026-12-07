@@ -38,7 +38,12 @@ export const resolveBaseURL = (): string => {
 // 免携带 token 的鉴权接口路径（否则 401 时会陷入刷新死循环）
 const AUTH_FREE_PATHS = ["/auth/login", "/auth/refresh-token"];
 
-// 全局唯一 HTTP 实例：统一 baseURL 动态解析、Bearer 注入、401 单飞刷新+重放、
+// 采集器令牌请求头（与后端 handler/auth.go 的 HeaderAccountToken / HeaderRefreshToken 一致，
+// 不使用 Authorization）
+export const ACCOUNT_TOKEN_HEADER = "F-IotCollector-accountToken";
+export const REFRESH_TOKEN_HEADER = "F-IotCollector-refreshToken";
+
+// 全局唯一 HTTP 实例：统一 baseURL 动态解析、访问令牌注入、401 单飞刷新+重放、
 // {Code,Msg,Data} 解包、按 code 分类弹消息、blob 下载、刷新失败登出。
 // 业务 API 均经本文件封装调用；如需新增接口请直接复用此 http，不要再建第二个实例。
 export const http = axios.create({
@@ -63,14 +68,14 @@ function isAuthUrl(url?: string): boolean {
   return !!url && AUTH_FREE_PATHS.some(p => url.includes(p));
 }
 
-// 请求拦截器 - 除登录/刷新外，统一注入 Bearer access_token
+// 请求拦截器 - 除登录/刷新外，统一注入访问令牌头 F-IotCollector-accountToken
 http.interceptors.request.use(config => {
   // 每次请求时动态解析 baseURL，确保取到 platform-config.json 中的最新地址
   config.baseURL = resolveBaseURL();
   if (!isAuthUrl(config.url)) {
     const token = getToken();
     if (token?.accessToken) {
-      config.headers["Authorization"] = `Bearer ${token.accessToken}`;
+      config.headers[ACCOUNT_TOKEN_HEADER] = token.accessToken;
     }
   }
   return config;
@@ -85,7 +90,9 @@ function refreshAccessToken(): Promise<string> {
     return Promise.reject(new Error("缺少刷新令牌"));
   }
   refreshPromise = http
-    .post("/auth/refresh-token", { refresh_token: current.refreshToken })
+    .post("/auth/refresh-token", null, {
+      headers: { [REFRESH_TOKEN_HEADER]: current.refreshToken }
+    })
     .then((res: any) => {
       const d = res?.Data || {};
       const expiresMs = Date.now() + Number(d.expires_in || 900) * 1000;
@@ -127,7 +134,7 @@ http.interceptors.response.use(
       try {
         const newToken = await refreshAccessToken();
         original.headers = original.headers || {};
-        original.headers["Authorization"] = `Bearer ${newToken}`;
+        original.headers[ACCOUNT_TOKEN_HEADER] = newToken;
         return http(original);
       } catch (e: any) {
         // 刷新失败：真正登出（清 token + 跳登录页），而非仅弹提示
@@ -346,8 +353,8 @@ export const configApi = {
   }
 };
 
-// exportConfig 以当前登录凭证（Bearer token）下载配置 Excel。
-// 浏览器导航/新标签（window.open）无法携带 Authorization 头，会被统一鉴权 401，
+// exportConfig 以当前登录凭证（访问令牌）下载配置 Excel。
+// 浏览器导航/新标签（window.open）无法携带自定义请求头，会被统一鉴权 401，
 // 故改用带鉴权的 axios(blob) 下载，自动复用拦截器的 token 注入与 401 刷新重放。
 export async function exportConfig(type: string): Promise<void> {
   try {
@@ -394,10 +401,19 @@ export function importConfig(file: File) {
 // ======== 鉴权 API ========
 // 返回体经响应拦截后为 { Code, Msg, Data }；login/refresh 的 Data =
 // { access_token, refresh_token, token_type, expires_in, access_key }
+// 长短令牌均走自定义请求头，不使用 Authorization。
 export const authApi = {
   login: (data: { access_key: string; password: string }) => http.post("/auth/login", data),
-  refresh: (data: { refresh_token: string }) => http.post("/auth/refresh-token", data),
-  logout: (data?: { refresh_token?: string }) => http.post("/auth/logout", data ?? {})
+  refresh: (refreshToken: string) =>
+    http.post("/auth/refresh-token", null, {
+      headers: { [REFRESH_TOKEN_HEADER]: refreshToken }
+    }),
+  logout: () => {
+    const refreshToken = getToken()?.refreshToken;
+    return http.post("/auth/logout", null, {
+      headers: refreshToken ? { [REFRESH_TOKEN_HEADER]: refreshToken } : {}
+    });
+  }
 };
 
 // ======== 登录用户（user_account）管理 API ========

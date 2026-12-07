@@ -37,7 +37,7 @@ r.Use(Rbac_Middleware())  // 权限：你能不能干？
 
 | 概念 | 一句话 |
 |---|---|
-| **认证 Auth** | 把"凭证"翻译成"主体身份"：`{主体类型, 主体id}` 写进 Gin 上下文。前端 = Bearer token，接口 = HMAC 签名。 |
+| **认证 Auth** | 把"凭证"翻译成"主体身份"：`{主体类型, 主体id}` 写进 Gin 上下文。前端 = 访问令牌头，接口 = HMAC 签名。 |
 | **权限 RBAC** | 拿"主体身份 + 请求路径(=权限主题)"问判定引擎：允许还是拒绝。**默认拒绝**。 |
 | **接口级** | 一个布尔：能不能调这个接口（`/config/drive/query`）。 |
 | **实例级** | 一批 id：这个接口下我能看/能改**哪几行**（drive 5、7、9 里的哪几条）。← 复杂度真正来源 |
@@ -61,7 +61,7 @@ r.Use(Rbac_Middleware())  // 权限：你能不能干？
        │ Auth_Middleware  【认证】                    │
        │  authExemptPath? ── 是 ──▶ 放行(登录/刷新等) │
        │        │否                                    │
-       │  有 Authorization: Bearer?                    │
+       │  有 F-IotCollector-accountToken?             │
        │   ├─是 通路A 用户: Redis 取 token→User_Id+IP  │
        │   │        IP 变了?→全令牌登出+401            │
        │   │        setLogActor(user, User_Id)         │
@@ -136,13 +136,13 @@ r.Use(Rbac_Middleware())  // 权限：你能不能干？
 
 `Rbac_Middleware` 用 `subjectTypeFromSrc` 把来源映射成 RBAC 主体类型：`Log_Source_User→Rbac_Subject_Biz(1)`，其余 `→Rbac_Subject_Api(2)`。
 
-### 3.2 通路 A · Bearer token（前端用户）
+### 3.2 通路 A · 访问令牌（前端用户）
 
 ```
-Authorization: Bearer {access_token}
+F-IotCollector-accountToken: {access_token}
 ```
 
-1. `bearerToken(ctx)` 取令牌；**WebSocket** 端点从子协议位取（不让令牌进 URL / 访问日志）。
+1. `accountToken(ctx)` 取令牌；**WebSocket** 端点从子协议位取（不让令牌进 URL / 访问日志）。
 2. `redis.Auth_Access_Token_Get(token)` → `Auth_Token_Info{ User_Id, Access_Key, IP, User_Agent, Issued_At }`。
    - 反序列化时 `authTokenUnmarshal` 校验：`Access_Key=="" || User_Id==0` 一律判无效（旧结构无 user_id 的令牌会自然失效一次，强制重登）。
 3. `ipChanged(info.IP, 当前IP)` → 不一致则 `Auth_Account_Token_Logout(access_key)` 清掉该账号所有令牌 + 401。
@@ -391,7 +391,7 @@ WHERE dp.subject_type = 1 AND dp.subject_id = ? AND dp.is_enabled = 1
 
 | HTTP code | 触发 | 出处 |
 |---|---|---|
-| **401** | 缺少鉴权主体 / Bearer IP 变更 | `rbac_middleware.go` / `auth.go` |
+| **401** | 缺少鉴权主体 / 访问令牌 IP 变更 | `rbac_middleware.go` / `auth.go` |
 | **403** | 判定拒绝（接口级 deny / 实例级无权子集为空） | 两处 |
 | **520** | 判权自身故障（回源 MySQL 报错 / 列表枚举失败）→ **fail-closed** | `rbac_middleware.go` / `rbac_instance.go` |
 | **417** | 登录参数错误（用户名或密码错误） | `auth.go` |

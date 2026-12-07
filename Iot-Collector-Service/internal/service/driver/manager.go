@@ -8,7 +8,6 @@ package driver
 
 import (
 	"collector/internal/driver/modbus"
-	"collector/internal/driver/siemens"
 	"collector/internal/model"
 	"collector/internal/repo/mysql"
 
@@ -23,6 +22,16 @@ import (
 	"log"
 )
 
+// RW_Cancel 可写位常量：1=禁止(N) 2=只读(R) 3=只写(W) 4=读写(R/W)
+const (
+	rwCancelWriteOnly = 3
+	rwCancelReadWrite = 4
+)
+
+// ErrPointNotWritable 写值入口校验失败：目标点位为只读/禁止/不存在，请求被拒绝
+// （区别于设备写入失败，供上层映射为客户端错误码而非 500）
+var ErrPointNotWritable = errors.New("点位不可写")
+
 // driverEntry 单个驱动的入口（函数 + 实例）
 type driverEntry struct {
 	instance any // 驱动实例（如 *Modbus_Tcp.modbus_Tcp）
@@ -36,12 +45,20 @@ type driverEntry struct {
 	callback     func([]model.Value_type) error              // 存储回调，供 ResetConfig 重连时复用
 }
 
+// managedDriver 单个驱动的全部状态合并到一处：入口 + 类型 + 该驱动独立锁。
+// 合并前三张并行 map（drivers/driverTypes/driverLock）都以驱动ID为键，同生同灭却要各自维护、极易失同步；
+// 合并后一次查表即得全部信息，锁随实例常驻，不再需要 create-if-absent 那套判存逻辑。
+// 注意：本结构始终以 *managedDriver 形式存放/传递，内嵌的 lock 绝不可被拷贝（go vet copylocks 会拦截）。
+type managedDriver struct {
+	entry *driverEntry
+	typ   string     // 驱动类型（Modbus_Tcp / Siemens_S7）
+	lock  sync.Mutex // 该驱动的独立业务锁：不同 id 并行，同 id 串行
+}
+
 // 最关键：驱动管理器（支持 N 个驱动）
 type DriverManager struct {
-	drivers     map[uint]*driverEntry // key = 驱动ID
-	driverTypes map[uint]string       // key = 驱动ID，value = 驱动类型
-	driverLock  map[uint]*sync.Mutex  // key = 驱动ID，每驱动独立锁（防止同 id 并发操作）
-	mu          sync.RWMutex
+	drivers map[uint]*managedDriver // key = 驱动ID
+	mu      sync.RWMutex            // 保护 drivers map 本身（读写极短）
 }
 
 // Manager 包加载时就绪，任何调用路径下都不为 nil。
@@ -52,9 +69,7 @@ var Manager = newDriverManager()
 
 func newDriverManager() *DriverManager {
 	return &DriverManager{
-		drivers:     make(map[uint]*driverEntry),
-		driverTypes: make(map[uint]string),
-		driverLock:  make(map[uint]*sync.Mutex),
+		drivers: make(map[uint]*managedDriver),
 	}
 }
 
@@ -82,25 +97,32 @@ func CreateDriver(driveType string, driveId uint) (any, error) {
 			Write:        inst.Write,
 		}
 	case "Siemens_S7":
-		inst := &siemens.Siemens_S7{}
+		// snap7 CGO 隔离：主进程不再直接驱动 siemens 包，改走子进程代理（worker_supervisor.go），
+		// 函数契约与进程内驱动完全同构，上层无感；libsnap7.so 的内存破坏只能杀死 worker。
+		rp := newSiemensProxy(driveId)
 		entry = &driverEntry{
-			instance:     inst,
-			New:          inst.New,
-			Connect:      inst.Connect,
-			Close:        inst.Close,
-			UpdatePoints: inst.UpdatePoints,
-			Write:        inst.Write,
+			instance:     rp,
+			New:          rp.New,
+			Connect:      rp.Connect,
+			Close:        rp.Close,
+			UpdatePoints: rp.UpdatePoints,
+			Write:        rp.Write,
 		}
 	default:
 		return nil, errors.New("不支持的驱动类型: " + driveType)
 	}
 
 	Manager.mu.Lock()
-	Manager.drivers[driveId] = entry
-	Manager.driverTypes[driveId] = driveType
-	if _, ok := Manager.driverLock[driveId]; !ok {
-		Manager.driverLock[driveId] = &sync.Mutex{}
+	md, ok := Manager.drivers[driveId]
+	if !ok {
+		// 首次登记该 id：新建条目，锁随实例常驻
+		md = &managedDriver{}
+		Manager.drivers[driveId] = md
 	}
+	// 复用既有条目：只更新 entry/typ，保留原 lock——
+	// 锁身份必须跨重复创建保持稳定，否则正在持旧锁的并发操作与新锁形同互斥个寂寞。
+	md.entry = entry
+	md.typ = driveType
 	Manager.mu.Unlock()
 
 	return entry.instance, nil
@@ -113,30 +135,33 @@ func GetDriver(id uint) (any, error) {
 	}
 	Manager.mu.RLock()
 	defer Manager.mu.RUnlock()
-	e, ok := Manager.drivers[id]
+	md, ok := Manager.drivers[id]
 	if !ok {
 		return nil, fmt.Errorf("不存在的驱动 id=%d", id)
 	}
-	return e.instance, nil
+	return md.entry.instance, nil
 }
 
 // getEntry 获取指定驱动的 entry（内部辅助）
 func getEntry(id uint) (*driverEntry, error) {
 	Manager.mu.RLock()
 	defer Manager.mu.RUnlock()
-	e, ok := Manager.drivers[id]
+	md, ok := Manager.drivers[id]
 	if !ok {
 		return nil, fmt.Errorf("不存在的驱动 id=%d", id)
 	}
-	return e, nil
+	return md.entry, nil
 }
 
 // getDriverLock 获取指定驱动的独立锁
 func getDriverLock(id uint) *sync.Mutex {
 	Manager.mu.RLock()
-	l, _ := Manager.driverLock[id]
+	md, ok := Manager.drivers[id]
 	Manager.mu.RUnlock()
-	return l
+	if !ok {
+		return nil
+	}
+	return &md.lock
 }
 
 // tryLockDrive 尝试锁定驱动，失败立即返回 error（不阻塞）
@@ -319,16 +344,6 @@ func DriveWrite(id uint, values []model.Value_type) error {
 	return e.Write(values)
 }
 
-// RW_Cancel 可写位常量：1=禁止(N) 2=只读(R) 3=只写(W) 4=读写(R/W)
-const (
-	rwCancelWriteOnly = 3
-	rwCancelReadWrite = 4
-)
-
-// ErrPointNotWritable 写值入口校验失败：目标点位为只读/禁止/不存在，请求被拒绝
-// （区别于设备写入失败，供上层映射为客户端错误码而非 500）
-var ErrPointNotWritable = errors.New("点位不可写")
-
 // writeTag 取点位的展示标识：优先请求携带的 Tag，为空时回退按 id 反查库中的 Tag
 func writeTag(v model.Value_type, tagMap map[uint]string) string {
 	if v.Tag != "" {
@@ -347,9 +362,9 @@ func CloseAll(ctx context.Context) {
 	Manager.mu.RLock()
 	ids := make([]uint, 0, len(Manager.drivers))
 	entries := make(map[uint]*driverEntry, len(Manager.drivers))
-	for id, e := range Manager.drivers {
+	for id, md := range Manager.drivers {
 		ids = append(ids, id)
-		entries[id] = e
+		entries[id] = md.entry
 	}
 	Manager.mu.RUnlock()
 

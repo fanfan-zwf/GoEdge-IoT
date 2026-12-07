@@ -14,7 +14,6 @@ import {
   getTopMenu,
   initRouter,
   getHistoryMode,
-  findRouteByPath,
   handleAliveRoute,
   formatTwoStageRoutes,
   formatFlatteningRoutes
@@ -144,27 +143,19 @@ router.beforeEach((to: ToRouteType, _from) => {
     if (usePermissionStoreHook().wholeMenus.length === 0 && to.path !== "/login") {
       initRouter().then((router: Router) => {
         if (!useMultiTagsStoreHook().getMultiTagsCache) {
-          const { path } = to;
-          const route = findRouteByPath(path, router.options.routes[0].children);
           getTopMenu(true);
-          // query、params模式路由传参数的标签页不在此处处理
-          if (route && route.meta?.title) {
-            if (isAllEmpty(route.parentId) && route.meta?.backstage) {
-              // 此处为动态顶级路由（目录）
-              const { path, name, meta } = route.children[0];
-              useMultiTagsStoreHook().handleTags("push", {
-                path,
-                name,
-                meta
-              });
-            } else {
-              const { path, name, meta } = route;
-              useMultiTagsStoreHook().handleTags("push", {
-                path,
-                name,
-                meta
-              });
-            }
+          // 刷新后重建当前页面标签：直接用真实导航目标，带上 params/query。
+          // 不再用路由配置（findRouteByPath）——那样动态参数页（/alarm-data/1、
+          // /history-data/2、/scada/preview/xxx）会丢掉参数，showLink:false 的页面
+          // 按 params 严格匹配激活时高亮不到，标签标题也改不了
+          const meta = { ...to.meta } as Record<string, any>;
+          // showLink:false 只用于隐藏菜单/控制激活匹配，不能带进标签（store 会拒绝）
+          delete meta.showLink;
+          if (to.name && meta.title && !to.path.startsWith("/redirect")) {
+            const tag: Record<string, any> = { path: to.path, name: to.name, meta };
+            if (Object.keys(to.params).length) tag.params = { ...to.params };
+            if (Object.keys(to.query).length) tag.query = { ...to.query };
+            useMultiTagsStoreHook().handleTags("push", tag as any);
           }
         }
         // 确保动态路由完全加入路由列表并且不影响静态路由

@@ -3,15 +3,13 @@ module collector
 go 1.27
 
 require (
-	github.com/coocood/freecache v1.2.7
+	github.com/allegro/bigcache/v3 v3.2.0
 	github.com/dgraph-io/badger/v4 v4.9.1
 	github.com/eclipse/paho.mqtt.golang v1.5.0
 	github.com/expr-lang/expr v1.17.8
 	github.com/gin-gonic/gin v1.11.0
-	github.com/go-json-experiment/json v1.27.2
 	github.com/go-sql-driver/mysql v1.9.3
 	github.com/go-yaml/yaml v2.1.0+incompatible
-	github.com/google/uuid v1.6.0
 	github.com/gorilla/websocket v1.5.3
 	github.com/icattlecoder/godaemon v0.0.0-20250107064706-ae28f9f73e46
 	github.com/influxdata/influxdb-client-go/v2 v2.14.0
@@ -47,6 +45,7 @@ require (
 	github.com/goccy/go-json v0.10.5 // indirect
 	github.com/goccy/go-yaml v1.19.2 // indirect
 	github.com/google/flatbuffers v25.2.10+incompatible // indirect
+	github.com/google/uuid v1.6.0 // indirect
 	github.com/influxdata/line-protocol v0.0.0-20200327222509-2487e7298839 // indirect
 	github.com/json-iterator/go v1.1.12 // indirect
 	github.com/klauspost/compress v1.18.0 // indirect

@@ -4,6 +4,7 @@ import (
 	"collector/internal/model"
 	"collector/internal/repo/mysql"
 	"collector/pkg/conv"
+	"errors"
 	"fmt"
 	"log"
 	"sync"
@@ -11,17 +12,14 @@ import (
 )
 
 type Config_type struct {
-	Address                string        // 地址
-	Retry_timeout          conv.Duration // 重试间隔（可选，默认3s）
-	Connect_timeout        conv.Duration // 连接超时（可选，默认10s）
-	Response_timeout       conv.Duration // 响应超时（可选，默认10s）
-	Rack                   int           // 机架号
-	Slot                   int           // 槽位号
-	Delay_between_polls    conv.Duration // 轮询间隔（可选，默认0）
-	ConnectionType         int           // 连接类型（可选，默认2） 1=PG编程设备 2=OP操作面板 3=Basic
-	Max_reconnect_interval conv.Duration // 重连最大间隔（指数退避封顶，可选，默认30s）
-	Local_TSAP             uint16        // 本地 TSAP 覆盖（snap7 原生类型 uint16，0=按 ConnectionType+Rack+Slot 自动推导）
-	Remote_TSAP            uint16        // 远端 TSAP 覆盖（snap7 原生类型 uint16，如 CP 343-1 Advanced 需填其配置的 TSAP；0=自动推导）
+	Address             string        // 地址
+	Retry_timeout       conv.Duration // 重试间隔（可选，默认3s）
+	Rack                int           // 机架号
+	Slot                int           // 槽位号
+	Delay_between_polls conv.Duration // 轮询间隔（可选，默认0）
+	ConnectionType      uint16        // 连接类型（snap7 原生类型 uint16/word，可选，默认2） 1=PG编程设备 2=OP操作面板 3=Basic
+	Local_TSAP          uint16        // 本地 TSAP 覆盖（snap7 原生类型 uint16，0=按 ConnectionType+Rack+Slot 自动推导）
+	Remote_TSAP         uint16        // 远端 TSAP 覆盖（snap7 原生类型 uint16，如 CP 343-1 Advanced 需填其配置的 TSAP；0=自动推导）
 }
 
 // S7数据包点位结构体
@@ -75,10 +73,9 @@ type Siemens_S7 struct {
 	client         *Snap7Client // snap7 客户端（受 lifeMu 保护：仅当前代循环发布/清空）
 	closed         bool         // 连接关闭标志（受 lifeMu 保护）
 	reconnectGen   uint64       // 重连/轮询循环代数：Connect/Close 递增，旧循环据此自我退出，杜绝并发重连
-	retryCount     int          // 重连退避计数（仅重连循环使用）
 	readFailStreak int          // 轮询连续读取失败轮数（达 s7ReconnectAfterFailures 才判定断线并重连）
 	negotiatedPDU  int32        // 连接协商后的实际 PDU 长度
-	lifeMu         sync.Mutex   // 保护 client / closed / reconnectGen 等连接生命周期状态
+	lifeMu         sync.RWMutex // 保护 client / closed / reconnectGen 等连接生命周期状态；读方（polling/Write/loopAlive/snapshotClient）走 RLock，句柄释放（Close/reconnect/connect 发布）走 Lock
 
 	Read_External_Mappings func([]model.Value_type) error // 外部映射回调
 }
@@ -279,16 +276,35 @@ func (c *Siemens_S7) Read_Packet() error {
 // loopAlive 判断某代(重连/轮询)循环是否仍应继续：未被 Close、且仍是最新一代。
 // 旧代循环在任意检查点拿到 false 即自我退出，从根本上杜绝「多条重连循环并发刷连接」。
 func (c *Siemens_S7) loopAlive(gen uint64) bool {
-	c.lifeMu.Lock()
-	defer c.lifeMu.Unlock()
+	c.lifeMu.RLock()
+	defer c.lifeMu.RUnlock()
 	return !c.closed && gen == c.reconnectGen
 }
 
-// snapshotClient 在 lifeMu 下取当前 snap7 客户端句柄，可能为 nil（未连接或已关闭）。
+// snapshotClient 在 lifeMu.RLock 下取当前 snap7 客户端句柄，可能为 nil（未连接或已关闭）。
+// ⚠ 仅用于 nil 判定；**不能**拿它返回的指针直接开 CGO——锁已释放，并发 Close/reconnect
+// 可能在调用期间 Disconnect+Destroy 同一句柄 → use-after-free 崩溃。实际 CGO 调用请用 withClient。
 func (c *Siemens_S7) snapshotClient() *Snap7Client {
-	c.lifeMu.Lock()
-	defer c.lifeMu.Unlock()
+	c.lifeMu.RLock()
+	defer c.lifeMu.RUnlock()
 	return c.client
+}
+
+// errNoClient 哨兵错误：当前无可用句柄（未连接 / 已 Close / 重连中已摘走），polling 据此不重试、直接交上层重连。
+var errNoClient = errors.New("连接未就绪/已关闭")
+
+// withClient 在 lifeMu.RLock 保护下调用 fn，把 CGO 调用整段圈在读锁里。
+// 关键：Close/reconnect 释放句柄走 lifeMu.Lock，会等所有正在进行的 RLock 排干 →
+// 彻底消除“polling 在 C.Cli_ReadMultiVars 里，另一头 Cli_Destroy 把句柄 free”的 use-after-free 崩溃。
+// fn 内不得再调任何会进 lifeMu 的分支（loopAlive / snapshotClient / withClient 自身），否则自死锁；
+// 也不要在里面做耗时 Go 侧计算，尽量只包一次纯 CGO 调用。
+func (c *Siemens_S7) withClient(fn func(cli *Snap7Client) error) error {
+	c.lifeMu.RLock()
+	defer c.lifeMu.RUnlock()
+	if c.client == nil {
+		return errNoClient
+	}
+	return fn(c.client)
 }
 
 // Connect 绑定外部映射回调，建立连接，启动轮询
@@ -321,64 +337,37 @@ func (c *Siemens_S7) Connect(Read_External_Mappings func([]model.Value_type) err
 	return nil
 }
 
-// buildAutoTSAP 依据连接类型 + 机架 + 槽位自动推导本地/远端 TSAP（snap7 约定）：
-//
-//	local  = ConnectionType << 8
-//	remote = ConnectionType << 8 + Rack*0x20 + Slot
-//
-// 常见取值（OP 连接 connType=2）：S7-300(Rack0/Slot2)→0x0202；S7-1200/1500(Rack0/Slot1)→0x0201；S7-400(Rack0/Slot3)→0x0203
-// 传入：[connType] 1=PG/2=OP/3=Basic, [rack] 机架号(0~7), [slot] 槽位号(0~31)
-// 返回：local/remote TSAP；参数非法时返回 error
-func buildAutoTSAP(connType, rack, slot int) (local, remote uint16, err error) {
-	switch connType {
-	case ConnTypePG, ConnTypeOP, ConnTypeBasic:
-	default:
-		return 0, 0, fmt.Errorf("无效连接类型【%d】(需 1=PG/2=OP/3=Basic)", connType)
-	}
-	if rack < 0 || rack > 7 {
-		return 0, 0, fmt.Errorf("机架号超出范围【%d】(0~7)", rack)
-	}
-	if slot < 0 || slot > 31 {
-		return 0, 0, fmt.Errorf("槽位号超出范围【%d】(0~31)", slot)
-	}
-	base := uint16(connType) << 8
-	offset := uint16(rack)*0x20 + uint16(slot)
-	return base, base + offset, nil
-}
-
 // connect 建立 S7 TCP 连接（使用 snap7 C 动态库）；gen 为发起方循环代数，用于防止旧代循环发布失效连接
-// TSAP 与 PDU 均采用「自动计算 / 协商」：
-//   - TSAP：默认由 ConnectionType + Rack + Slot 自动推导（见 buildAutoTSAP）；若配置了 Local_TSAP/Remote_TSAP 则以其为准（手动覆盖，用于 CP 343-1 Advanced 等需匹配已配置连接 TSAP 的设备）；
+// TSAP 与 PDU 均优先用 snap7 原生能力：
+//   - TSAP：默认（Local_TSAP=Remote_TSAP=0）走原生 SetConnectionType(connType) + ConnectTo(rack,slot)，由库自行按机架/槽位推导 TSAP；
+//     需要自定义 TSAP（如 CP 343-1 Advanced 只认 NETPRO 预配的那条连接）时改用 SetConnectionParams(addr, Local_TSAP, Remote_TSAP)，手动模式要求两个值都填写；
 //   - PDU：连接前以固定请求上限 s7RequestPDU 作为「请求值」，连接后取 PLC 实际协商值重组包，协商失败则回落请求值。
 func (c *Siemens_S7) connect(gen uint64) error {
 	client := NewSnap7Client()
 
 	// 连接类型（1=PG 2=OP 3=Basic），默认 OP
 	connType := c.Config.ConnectionType
-	if connType <= 0 {
+	if connType == 0 {
 		connType = ConnTypeOP
 	}
 
-	// --- TSAP：默认由 ConnectionType + Rack + Slot 自动推导；若配置了 Local_TSAP/Remote_TSAP 则手动覆盖
-	// （用于 CP 343-1 Advanced 等「S7 连接需预配置、使用自定义 TSAP」的设备；留空则回落自动推导，兼容 Lean/集成网口） ---
-	autoLocal, autoRemote, err := buildAutoTSAP(connType, c.Config.Rack, c.Config.Slot)
-	if err != nil {
+	// --- TSAP：优先用 snap7 原生能力，二选一 ---
+	//   自动模式（Local_TSAP 与 Remote_TSAP 均为 0）：SetConnectionType(connType) + 后续 ConnectTo(rack,slot)，TSAP 由库推导；
+	//   手动模式（用于 CP 343-1 Advanced 等需匹配 NETPRO 预配连接 TSAP 的设备）：SetConnectionParams 指定两侧 TSAP，要求两者都填。
+	manualTSAP := c.Config.Local_TSAP != 0 || c.Config.Remote_TSAP != 0
+	if manualTSAP {
+		if c.Config.Local_TSAP == 0 || c.Config.Remote_TSAP == 0 {
+			client.Destroy()
+			return fmt.Errorf("手动 TSAP 模式需同时填写 Local_TSAP 与 Remote_TSAP（或两者都留 0 走自动推导），当前 local【%d】remote【%d】", c.Config.Local_TSAP, c.Config.Remote_TSAP)
+		}
+		log.Printf("INFO 驱动【%d】 使用手动 TSAP local=0x%04X remote=0x%04X", c.Drive_Id, c.Config.Local_TSAP, c.Config.Remote_TSAP)
+		if err := client.SetConnectionParams(c.Config.Address, c.Config.Local_TSAP, c.Config.Remote_TSAP); err != nil {
+			client.Destroy()
+			return fmt.Errorf("设置 TSAP 失败 local【0x%04X】remote【0x%04X】: %w", c.Config.Local_TSAP, c.Config.Remote_TSAP, err)
+		}
+	} else if err := client.SetConnectionType(connType); err != nil {
 		client.Destroy()
-		return err
-	}
-	localTSAP, remoteTSAP := autoLocal, autoRemote
-	if c.Config.Local_TSAP != 0 {
-		localTSAP = c.Config.Local_TSAP
-	}
-	if c.Config.Remote_TSAP != 0 {
-		remoteTSAP = c.Config.Remote_TSAP
-	}
-	if localTSAP != autoLocal || remoteTSAP != autoRemote {
-		log.Printf("INFO 驱动【%d】 使用手动 TSAP local=0x%04X remote=0x%04X（自动推导为 0x%04X/0x%04X）", c.Drive_Id, localTSAP, remoteTSAP, autoLocal, autoRemote)
-	}
-	if err := client.SetConnectionParams(c.Config.Address, localTSAP, remoteTSAP); err != nil {
-		client.Destroy()
-		return fmt.Errorf("设置 TSAP 失败 local【0x%04X】remote【0x%04X】: %w", localTSAP, remoteTSAP, err)
+		return fmt.Errorf("设置连接类型【%d】失败: %w", connType, err)
 	}
 
 	// --- PDU：连接前声明请求上限，PLC 会下调到自身支持值（协商结果即最终 PDU） ---
@@ -386,26 +375,21 @@ func (c *Siemens_S7) connect(gen uint64) error {
 		log.Printf("WARN 驱动【%d】 设置请求 PDU【%d】失败: %v", c.Drive_Id, s7RequestPDU, err)
 	}
 
-	// 超时参数（毫秒）
-	if c.Config.Connect_timeout > 0 {
-		if err := client.SetParam(ParamSendTimeout, int32(time.Duration(c.Config.Connect_timeout).Milliseconds())); err != nil {
-			log.Printf("WARN 驱动【%d】 设置发送超时失败: %v", c.Drive_Id, err)
-		}
-	}
-	if c.Config.Response_timeout > 0 {
-		if err := client.SetParam(ParamRecvTimeout, int32(time.Duration(c.Config.Response_timeout).Milliseconds())); err != nil {
-			log.Printf("WARN 驱动【%d】 设置接收超时失败: %v", c.Drive_Id, err)
-		}
-	}
-
 	log.Printf("INFO siemens_s7 连接参数: %+v", c.Config)
-	if err := client.Connect(); err != nil {
+	// 手动模式已用 SetConnectionParams 指定 TSAP，用 Connect()；自动模式用 ConnectTo 让 snap7 自行按机架/槽位推导 TSAP。
+	var connErr error
+	if manualTSAP {
+		connErr = client.Connect()
+	} else {
+		connErr = client.ConnectTo(c.Config.Address, int32(c.Config.Rack), int32(c.Config.Slot))
+	}
+	if connErr != nil {
 		// 连接失败时 TCP 可能已半开（三次握手完成但 ISO/COTP 协商未完成）：
 		// 先 Disconnect() 主动发 FIN，尽快让对端回收这条会话，再 Destroy() 释放本地资源，
 		// 避免频繁重连在本端/对端堆积半开连接。
 		_ = client.Disconnect()
 		client.Destroy()
-		return fmt.Errorf("siemens_s7 连接失败: %w", err)
+		return fmt.Errorf("siemens_s7 连接失败: %w", connErr)
 	}
 
 	// 发布连接：仅当代循环仍有效时才占用 c.client，否则丢弃这条连接交还新一代
@@ -437,31 +421,21 @@ func (c *Siemens_S7) connect(gen uint64) error {
 	return nil
 }
 
-// s7DefaultMaxReconnectInterval 重连指数退避最大间隔的兜底默认值（配置项 Max_reconnect_interval 缺省时使用）。
-const s7DefaultMaxReconnectInterval = 30 * time.Second
-
 // 弱网自适应参数：在丢包/高抖动链路上尽量保住已建立的 S7 会话。
 // 核心思想——重连要在烂链路上重新赌一次 ISO/COTP 握手，代价远高于一次读超时，
-// 所以读失败先「原地重试」，连续多轮仍失败才判定真断线；重连时每轮退避前先做快速探测，
-// 以便链路瞬时好转的瞬间立刻连上，而不是干等一轮退避。
+// 所以读失败先「原地重试」，连续多轮仍失败才判定真断线。
 const (
 	s7ReadRetries            = 1                      // 单批读失败时在同一连接上的原地重试次数（不含首次）
 	s7ReadRetryPause         = 500 * time.Millisecond // 原地重试前的短暂停顿
 	s7ReconnectAfterFailures = 2                      // 连续多少个轮询周期重试后仍失败，才判定连接已断并触发重连
-	s7ConnectBurst           = 2                      // 每轮重连内、退避等待前连续快速建连尝试的次数
-	s7ConnectBurstPause      = 1 * time.Second        // 快速重连尝试之间的间隔
 )
 
-// reconnect 掉线重连：以 Retry_timeout 为初始间隔做指数退避，每次失败间隔翻倍，
-// 封顶配置项 Max_reconnect_interval；gen 为本循环代数，一旦被 Close 或新一代取代即自我退出。
+// reconnect 掉线重连：连接失败后按固定间隔 Retry_timeout 反复重试，连上即返回；
+// gen 为本循环代数，一旦被 Close 或新一代取代即自我退出。
 func (c *Siemens_S7) reconnect(gen uint64) error {
 	interval := time.Duration(c.Config.Retry_timeout)
 	if interval <= 0 {
 		interval = 3 * time.Second
-	}
-	maxInterval := time.Duration(c.Config.Max_reconnect_interval)
-	if maxInterval <= 0 {
-		maxInterval = s7DefaultMaxReconnectInterval
 	}
 
 	for {
@@ -479,40 +453,21 @@ func (c *Siemens_S7) reconnect(gen uint64) error {
 			old.Destroy()
 		}
 
-		// 每轮退避等待前，做有限次「快速建连尝试」：弱网链路上每次握手成败带有偶然性，
-		// 连续快速重试能在链路瞬时好转的瞬间立刻抓住窗口连上，而不必干等一轮指数退避。
-		var err error
-		for attempt := 1; attempt <= s7ConnectBurst; attempt++ {
-			if !c.loopAlive(gen) {
-				return fmt.Errorf("驱动已关闭或重连循环已被新一代取代")
-			}
-			log.Printf("INFO 驱动【%d】 尝试重连(%d/%d), 地址【%s】 ...", c.Drive_Id, attempt, s7ConnectBurst, c.Config.Address)
-			if err = c.connect(gen); err == nil {
-				log.Printf("INFO 驱动【%d】 重连成功", c.Drive_Id)
-				c.retryCount = 0 // 成功后复位退避
-				return nil
-			}
-			// 建连失败：连接结果可能因被新一代取代而作废，此时立即退出不再重试
-			if !c.loopAlive(gen) {
-				return err
-			}
-			if attempt < s7ConnectBurst {
-				c.Error_External_Mappings(err.Error())
-				time.Sleep(s7ConnectBurstPause)
-			}
+		log.Printf("INFO 驱动【%d】 尝试重连, 地址【%s】 ...", c.Drive_Id, c.Config.Address)
+		err := c.connect(gen)
+		if err == nil {
+			log.Printf("INFO 驱动【%d】 重连成功", c.Drive_Id)
+			return nil
+		}
+		// 连接结果可能因被新一代取代而作废，此时立即退出不再重试
+		if !c.loopAlive(gen) {
+			return err
 		}
 
-		// 本轮所有快速尝试均失败 → 上报错误状态并做指数退避等待
+		// 连接失败：上报错误状态，按固定间隔 Retry_timeout 等待后重试
 		c.Error_External_Mappings(err.Error())
 		log.Printf("WARN 驱动【%d】 重连失败: %v, %s 后重试", c.Drive_Id, err, interval)
 		time.Sleep(interval)
-		c.retryCount++ // 重试计数
-
-		// 指数退避：失败间隔翻倍，封顶 maxInterval（配置项 Max_reconnect_interval）
-		interval *= 2
-		if interval > maxInterval {
-			interval = maxInterval
-		}
 	}
 }
 
@@ -652,13 +607,14 @@ func (c *Siemens_S7) polling(gen uint64) {
 			batchItems := items[b.start:b.end]
 			ok := false
 			for attempt := 0; attempt <= s7ReadRetries; attempt++ {
-				cli := c.snapshotClient()
-				if cli == nil {
-					lastErr = fmt.Errorf("连接未就绪/已关闭")
-					break // 句柄已没了，原地重试无意义，交给上层判定重连
-				}
-				if code := cli.ReadMultiVars(batchItems); code != nil {
+				// 整次 CGO 调用置于 lifeMu.RLock 内，与 Close/reconnect 的 Lock+Disconnect+Destroy 互斥，
+				// 避免 C 句柄在 polling 正读时被 free → SIGSEGV（本次崩溃根因）
+				code := c.withClient(func(cli *Snap7Client) error { return cli.ReadMultiVars(batchItems) })
+				if code != nil {
 					lastErr = code
+					if errors.Is(code, errNoClient) {
+						break // 句柄已没了，原地重试无意义，交给上层判定重连
+					}
 					if attempt < s7ReadRetries {
 						time.Sleep(s7ReadRetryPause)
 						continue
@@ -917,11 +873,16 @@ func (c *Siemens_S7) Write(values []model.Value_type) error {
 	pdu := int(c.negotiatedPDU)
 	c.mu.RUnlock()
 
-	// 取当前连接句柄快照：Close/重连可能将 c.client 置 nil，统一取一次并判空，避免 nil 解引用
-	cli := c.snapshotClient()
+	// 取当前连接句柄并全程持 lifeMu.RLock：bool 预读 + WriteMultiVars 是多次 CGO 调用，
+	// 期间必须与 Close/reconnect 的 Disconnect+Destroy 互斥，否则同一 C 句柄被 free → SIGSEGV。
+	// （writeUpdateBuffer / batchS7Items 等 Go 侧操作在锁内也没问题，只是 Close 会稍等一下。）
+	c.lifeMu.RLock()
+	cli := c.client
 	if cli == nil {
+		c.lifeMu.RUnlock()
 		return fmt.Errorf("驱动未连接或已关闭, 写入取消")
 	}
+	defer c.lifeMu.RUnlock()
 	for _, p := range points {
 		if _, exists := tagPointsMap[p.Id]; !exists {
 			continue

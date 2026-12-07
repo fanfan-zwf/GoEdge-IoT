@@ -11,7 +11,7 @@ import (
 )
 
 // Drive_Config_Switch 解析驱动配置 JSON 字符串
-// JSON 格式示例: {"Address":"192.168.1.1","Rack":0,"Slot":2,"Retry_timeout":"3s","Connect_timeout":"10s","Response_timeout":"10s","ConnectionType":2,"Max_reconnect_interval":"30s","Local_TSAP":0,"Remote_TSAP":0}
+// JSON 格式示例: {"Address":"192.168.1.1","Rack":0,"Slot":2,"Retry_timeout":"3s","ConnectionType":2,"Local_TSAP":0,"Remote_TSAP":0}
 // 说明: Local_TSAP/Remote_TSAP 为 snap7 原生 uint16 TSAP 覆盖（JSON 中为十进制数字），0=按 ConnectionType+Rack+Slot 自动推导；
 // 适用于 CP 343-1 Advanced（6GK7 343-1EX30）等「S7 连接需在 NETPRO 预配置、使用自定义 TSAP」的设备，填上 CP 配置里那条连接的 TSAP（STEP7 显示 0x0102 → 此处填 258）即可匹配握手。
 func Drive_Config_Switch(configStr string) (c Config_type, err error) {
@@ -36,24 +36,9 @@ func Drive_Config_Switch(configStr string) (c Config_type, err error) {
 		c.Retry_timeout = conv.Duration(3 * time.Second)
 	}
 
-	// 连接超时（可选，默认10s）
-	if c.Connect_timeout <= 0 {
-		c.Connect_timeout = conv.Duration(10 * time.Second)
-	}
-
-	// 响应超时（可选，默认10s）
-	if c.Response_timeout <= 0 {
-		c.Response_timeout = conv.Duration(10 * time.Second)
-	}
-
 	// 连接类型（可选，默认2）
 	if c.ConnectionType == 0 {
 		c.ConnectionType = 2
-	}
-
-	// 重连最大间隔（可选，默认30s，指数退避封顶）
-	if c.Max_reconnect_interval <= 0 {
-		c.Max_reconnect_interval = conv.Duration(30 * time.Second)
 	}
 
 	return

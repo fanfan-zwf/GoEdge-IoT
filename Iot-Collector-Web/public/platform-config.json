@@ -1,7 +1,7 @@
 {
   "Version": "7.0.0",
   "Title": "Iot-Collector",
-  "BaseServer": "172.21.1.231:8103",
+  "BaseServer": "192.168.31.41:8103",
   "FixedHeader": true,
   "HiddenSideBar": false,
   "MultiTagsCache": false,
@@ -24,7 +24,7 @@
   "MenuArrowIconNoTransition": false,
   "CachingAsyncRoutes": false,
   "TooltipEffect": "light",
-  "ResponsiveStorageNameSpace": "responsive-",
+  "ResponsiveStorageNameSpace": "responsive-collector-",
   "MenuSearchHistory": 6,
   "MapConfigure": {
     "amapKey": "adc139d56406f3844c8f1cf1c6b65c41",

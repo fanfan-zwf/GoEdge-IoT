@@ -123,7 +123,7 @@ func Web() error {
 	// 注册中间件
 	r.Use(allowAllCors())    // 跨域问题
 	r.Use(Response_Use())    // 全局注册标准响应（在鉴权之后，保证鉴权失败也走标准 JSON）
-	r.Use(Auth_Middleware()) // 统一鉴权中间件（Bearer token / HMAC 签名双通路，按路径豁免登录/刷新/内部同步）
+	r.Use(Auth_Middleware()) // 统一鉴权中间件（访问令牌 / HMAC 签名双通路，按路径豁免登录/刷新/内部同步）
 	r.Use(Rbac_Middleware()) // RBAC 权限校验（须在鉴权之后，读取主体身份；enable=false 整体跳过，enforce=false 仅观测不拦截）
 
 	gui_api(r)

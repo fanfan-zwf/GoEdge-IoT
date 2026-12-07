@@ -83,20 +83,21 @@ const updateTabTitle = async () => {
     })) as any;
     const points = res.Data || [];
     const point = points.find((p: any) => p.Id === routePointId);
-    if (point?.Tag) {
-      const title = `${point.Tag} 历史数据`;
-      route.meta.title = title;
-      document.title = `${title} | Iot-Collector`;
-      // 更新 LayTag 标签页标题
-      const tags = useMultiTagsStoreHook().multiTags;
-      const tag = tags.find(t => t.path === route.path && t.params?.pointId == String(routePointId));
-      if (tag) {
-        tag.meta.title = title;
-        useMultiTagsStoreHook().multiTags = [...tags];
-      }
+    if (!point?.Tag) return;
+    const title = `${t("menus.pureHistoryData")} · ${point.Tag}`;
+    // 只改当前标签：不动 route.meta（路由元信息全局共享，改了会污染其它同类标签）
+    document.title = `${title} | Iot-Collector`;
+    const tags = useMultiTagsStoreHook().multiTags;
+    // 必须按 name + params 找：同一路由可能同时开着多个点位的历史数据标签
+    const tag = tags.find(
+      (x: any) => x.name === "HistoryData" && String(x.params?.pointId) === String(routePointId)
+    );
+    if (tag) {
+      tag.meta.title = title;
+      useMultiTagsStoreHook().multiTags = [...tags];
     }
   } catch {
-    // 忽略错误
+    /* 标题只是装饰，失败不影响查询 */
   }
 };
 

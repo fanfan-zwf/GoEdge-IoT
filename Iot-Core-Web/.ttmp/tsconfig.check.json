@@ -1,0 +1,34 @@
+{
+  "compilerOptions": {
+    "target": "ES2021",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "lib": [
+      "ES2021",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "types": [
+      "vite/client"
+    ],
+    "paths": {
+      "@/*": [
+        "../src/*"
+      ]
+    }
+  },
+  "include": [
+    "../types/**/*.d.ts",
+    "../src/views/scada/types/view-config.ts",
+    "../src/views/scada/utils/*.ts",
+    "../src/views/scada/runtime/evaluate.ts",
+    "../src/views/scada/runtime/sanitize.ts",
+    "../src/views/scada/runtime/binding-runner.ts",
+    "../src/views/scada/runtime/point-source.ts"
+  ]
+}

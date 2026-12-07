@@ -11,6 +11,7 @@ package collector
 
 import (
 	"collector/internal/model"
+	"collector/internal/repo/mysql"
 	"log"
 	"runtime/debug"
 	"sync"
@@ -19,20 +20,9 @@ import (
 
 /*
 ******************实时值存储******************
-* 内存中维护所有点位的最新值，供 WebSocket 推送、API 查询等使用
-* 通过 Value_Map_Mu（RWMutex）保护并发读写
+* 使用 bigcache 替代原 Go map + RWMutex
+* bigcache 内置 1024 分片锁 + 预分配 []byte 存储，避免大量点位时的 GC 毛刺
  */
-
-var (
-	// Value_Map 点位实时值映射，key 为 PointId
-	Value_Map map[uint]Update_Value_type
-	// Value_Map_Mu 保护 Value_Map 的读写锁
-	Value_Map_Mu sync.RWMutex
-)
-
-func init() {
-	Value_Map = make(map[uint]Update_Value_type)
-}
 
 // Update_Value_type 点位实时值，嵌入采集值并记录上一次的值和时间
 // 用于值变化检测：对比新旧值决定是否触发 Update 总线
@@ -43,16 +33,24 @@ type Update_Value_type struct {
 	Last_Time  time.Time // 上一次值变化的时间
 }
 
+func init() {
+	// 从 MySQL 获取点位数量，初始化 bigcache
+	pointCount := 0
+	if count, err := mysql.Point_Config__Count(nil, 0, 0); err == nil {
+		pointCount = int(count)
+	} else {
+		log.Printf("WARN 查询点位数量失败，使用默认值: %v", err)
+	}
+	initValueCache(pointCount)
+}
+
 // Value_Map__Query_list 实时值批量查询
-// 功能：根据点位 ID 列表从内存中批量查询实时值（当前值 + 上一次值）
+// 功能：根据点位 ID 列表从 bigcache 中批量查询实时值（当前值 + 上一次值）
 // 传入：keys — 要查询的点位 ID 列表
 // 返回：匹配的实时值切片，不存在的 ID 会被跳过
 func Value_Map__Query_list(keys []uint) (r []Update_Value_type) {
-	Value_Map_Mu.RLock()
-	defer Value_Map_Mu.RUnlock()
 	for _, pointId := range keys {
-		v, ok := Value_Map[pointId]
-		if ok {
+		if v, ok := valueCacheGet(pointId); ok {
 			r = append(r, v)
 		}
 	}
@@ -180,18 +178,18 @@ func Update_Subscriber(fn func([]model.Value_type) error) {
  */
 
 // Update_Value_Judgment_single 单条数据变化检测（内部函数）
-// 功能：对比新采集值与内存中的旧值，判断是否发生变化；新点位直接入库视为变化
+// 功能：对比新采集值与 bigcache 中的旧值，判断是否发生变化；新点位直接入库视为变化
 // 传入：new — 本条采集的点位值（需包含 PointId、Value、Time、Type、Msg）
-// 返回：true 表示值有变化（已更新内存），false 表示值未变化
-// 注意：调用方必须持有 Value_Map_Mu 写锁
+// 返回：true 表示值有变化（已更新缓存），false 表示值未变化
+// 注意：bigcache 内置分片锁，无需外部加锁
 func Update_Value_Judgment_single(new model.Value_type) bool {
 	key := new.PointId
 
-	old, ok := Value_Map[key]
+	old, ok := valueCacheGet(key)
 
 	if !ok {
 		// 新点位：完整初始化所有字段
-		Value_Map[key] = Update_Value_type{
+		valueCacheSet(key, Update_Value_type{
 			Value_type: model.Value_type{
 				PointId: new.PointId,
 				Tag:     new.Tag, // 点位标识（历史数据按此索引）
@@ -202,7 +200,7 @@ func Update_Value_Judgment_single(new model.Value_type) bool {
 			},
 			Last_Value: new.Value,
 			Last_Time:  new.Time,
-		}
+		})
 		return true
 	}
 
@@ -213,7 +211,7 @@ func Update_Value_Judgment_single(new model.Value_type) bool {
 		old.Value = new.Value
 		old.Time = new.Time
 		old.Msg = new.Msg
-		Value_Map[key] = old
+		valueCacheSet(key, old)
 		return true
 	}
 
@@ -221,25 +219,21 @@ func Update_Value_Judgment_single(new model.Value_type) bool {
 }
 
 // Update_Value_Judgment_list 批量数据变化检测
-// 功能：一次写锁覆盖整个批次，逐条调用 Update_Value_Judgment_single 检测变化，
-//
-//	收集所有变化的点位后在锁外异步发布到 updateBus
-//
+// 功能：逐条调用 Update_Value_Judgment_single 检测变化，收集所有变化的点位后异步发布到 updateBus
 // 传入：new_list — 本批次采集的点位值切片
 // 返回：始终返回 nil（满足 bus 订阅回调签名）
+// 注意：bigcache 内置分片锁，无需外部加锁，每条操作独立锁定对应分片
 func Update_Value_Judgment_list(new_list []model.Value_type) error {
 	if len(new_list) == 0 {
 		return nil
 	}
 
-	Value_Map_Mu.Lock()
 	update_list := make([]model.Value_type, 0, len(new_list))
 	for _, v := range new_list {
 		if Update_Value_Judgment_single(v) {
 			update_list = append(update_list, v)
 		}
 	}
-	Value_Map_Mu.Unlock()
 
 	// 锁外发布，避免持锁调用外部回调
 	// Publish 内部已逐个 recover 且恒返回 nil，此处无需处理返回值

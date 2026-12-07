@@ -1,5 +1,5 @@
 import { ref } from "vue";
-import { getConfig } from "@/config";
+import { getConfig, responsiveStorageNameSpace } from "@/config";
 import { useLayout } from "./useLayout";
 import { removeToken } from "@/utils/auth";
 import { routerArrays } from "@/layout/types";
@@ -8,7 +8,21 @@ import type { themeColorsType } from "../types";
 import { useAppStoreHook } from "@/store/modules/app";
 import { useEpThemeStoreHook } from "@/store/modules/epTheme";
 import { useMultiTagsStoreHook } from "@/store/modules/multiTags";
-import { darken, lighten, useGlobal, storageLocal } from "@pureadmin/utils";
+import { darken, lighten, useGlobal } from "@pureadmin/utils";
+
+/**
+ * 仅清理本项目的 localStorage 键（iot-collector-* 与自己的响应式存储命名空间）。
+ * 同域部署（如 / 与 /collector）时 localStorage 按 origin 共享，直接 clear() 会把
+ * 核心平台前端的登录态与偏好一起删掉，导致对方被迫下线；这里改为按前缀定向清理。
+ */
+function clearProjectStorage() {
+  const namespace = responsiveStorageNameSpace();
+  // 命名空间可能尚未从 platform-config.json 载入，为空时只清项目前缀，绝不能用空串当前缀
+  const prefixes = ["iot-collector-", ...(namespace ? [namespace] : [])];
+  Object.keys(localStorage)
+    .filter(key => prefixes.some(prefix => key.startsWith(prefix)))
+    .forEach(key => localStorage.removeItem(key));
+}
 
 export function useDataThemeChange() {
   const { layoutTheme, layout } = useLayout();
@@ -155,7 +169,7 @@ export function useDataThemeChange() {
   /** 清空缓存并返回登录页 */
   async function onReset() {
     removeToken();
-    storageLocal().clear();
+    clearProjectStorage();
     const { Grey, Weak, MultiTagsCache, EpThemeColor, Layout } = getConfig();
     useAppStoreHook().setLayout(Layout);
     setEpThemeColor(EpThemeColor);

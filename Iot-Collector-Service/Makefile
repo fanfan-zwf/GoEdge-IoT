@@ -5,6 +5,8 @@ GOLANGCI ?= $(shell command -v golangci-lint 2>/dev/null || echo ./.tools/golang
 
 build:
 	go build -o bin/collector-service ./cmd/server
+	# snap7 CGO 隔离：libsnap7.so 只链进 worker，主服务纯 Go；两个二进制必须同批产出
+	go build -o bin/siemens-worker ./cmd/siemens-worker
 
 run:
 	go run ./cmd/server

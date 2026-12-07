@@ -1,0 +1,10 @@
+./agent.go
+./chart_series.go
+./guard.go
+./prompt.go
+./registry.go
+./timeparse.go
+./tool_chart.go
+./tool_tag.go
+./tool_ts.go
+./toolcalls.go

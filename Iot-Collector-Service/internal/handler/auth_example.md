@@ -4,7 +4,7 @@
 
 - 通路 1（服务间调用）：请求头携带 `X-AccessKey` / `X-Timestamp` / `X-Nonce` / `X-Signature`，HMAC-SHA256 签名校验。
   签名原文顺序：`timestamp + nonce + request path + request body`；时间窗口 ±60 秒；nonce 存 Redis 防重放。
-- 通路 2（Vue 前端）：账号密码登录换取 `access_token` / `refresh_token`，业务请求携带 `Authorization: Bearer {access_token}`。
+- 通路 2（Vue 前端）：账号密码登录换取 `access_token` / `refresh_token`；业务请求携带请求头 `F-IotCollector-accountToken: {access_token}`，刷新/登出另带 `F-IotCollector-refreshToken: {refresh_token}`（不使用 `Authorization`）。
 
 接口清单（统一前缀 `/api/v1.0/`）：
 
@@ -134,11 +134,13 @@ const clearTokens = () => {
   localStorage.removeItem('refresh_token')
 }
 
-// 1) 请求拦截器：注入 Authorization: Bearer {access_token}
+// 1) 请求拦截器：注入采集器访问令牌头 F-IotCollector-accountToken
+const ACCOUNT_TOKEN_HEADER = 'F-IotCollector-accountToken'
+const REFRESH_TOKEN_HEADER = 'F-IotCollector-refreshToken'
 service.interceptors.request.use((config) => {
   const token = getAccessToken()
   if (token) {
-    config.headers['Authorization'] = `Bearer ${token}`
+    config.headers[ACCOUNT_TOKEN_HEADER] = token
   }
   return config
 })
@@ -147,10 +149,12 @@ service.interceptors.request.use((config) => {
 let refreshing = null // 防止并发重复刷新
 
 async function doRefresh() {
-  // 用裸 axios，避免再次进入拦截器
-  const { data } = await axios.post('/api/v1.0/auth/refresh-token', {
-    refresh_token: getRefreshToken(),
-  })
+  // 刷新令牌走专用请求头，请求体为空；用裸 axios，避免再次进入拦截器
+  const { data } = await axios.post(
+    '/api/v1.0/auth/refresh-token',
+    null,
+    { headers: { [REFRESH_TOKEN_HEADER]: getRefreshToken() } }
+  )
   // 后端统一响应体：{ Code, Msg, Data, Timestamp }
   if (data.Code !== 200) throw new Error(data.Msg || '刷新令牌失败')
   setTokens(data.Data.access_token, data.Data.refresh_token)
@@ -172,7 +176,7 @@ service.interceptors.response.use(
         refreshing = refreshing || doRefresh()
         const newToken = await refreshing
         refreshing = null
-        config.headers['Authorization'] = `Bearer ${newToken}`
+        config.headers[ACCOUNT_TOKEN_HEADER] = newToken
         return service(config) // 重放原请求
       } catch (e) {
         refreshing = null
@@ -206,14 +210,14 @@ export async function login(accessKey, password) {
   return res
 }
 
-// 业务请求（自动带 Bearer token，401 自动刷新）
+// 业务请求（自动带访问令牌头，401 自动刷新）
 export function queryDrive(page = 0, pageSize = 0) {
   return request.post('/config/drive/query', { page, pageSize })
 }
 ```
 
 要点：
-- 业务请求统一走 `/api/v1.0/` 前缀与同一个鉴权中间件，前端只需保证携带 `Authorization: Bearer {access_token}`。
+- 业务请求统一走 `/api/v1.0/` 前缀与同一个鉴权中间件，前端只需保证携带 `F-IotCollector-accountToken: {access_token}`。
 - `expires_in`（秒）用于前端判断 access_token 何时过期，可提前主动刷新。
 - 登录/刷新响应绝不包含 `secret_key`；`secret_key` 仅用于服务间 HMAC，前端无法获取。
-- 若走跨域，后端 CORS 已在 `Access-Control-Allow-Headers` 放行 `Authorization` 及 `X-AccessKey/X-Timestamp/X-Nonce/X-Signature`。
+- 若走跨域，后端 CORS 已在 `Access-Control-Allow-Headers` 放行 `F-IotCollector-accountToken/F-IotCollector-refreshToken` 及 `X-AccessKey/X-Timestamp/X-Nonce/X-Signature`。

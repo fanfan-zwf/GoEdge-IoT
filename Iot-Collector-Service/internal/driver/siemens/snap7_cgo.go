@@ -507,9 +507,9 @@ func (c *Snap7Client) SetConnectionParams(address string, localTSAP, remoteTSAP 
 
 // SetConnectionType 设置连接类型
 // 作用: 设置连接身份类型，必须在 Connect() 前调用
-// 传入: [connType int32] 连接类型: 1=PG(编程设备), 2=OP(操作面板), 3=Basic(基本连接)
+// 传入: [connType uint16] 连接类型(snap7 原生 word): 1=PG(编程设备), 2=OP(操作面板), 3=Basic(基本连接)
 // 返回: [error] nil=成功, 非nil=错误
-func (c *Snap7Client) SetConnectionType(connType int32) error {
+func (c *Snap7Client) SetConnectionType(connType uint16) error {
 	return s7err(C.Cli_SetConnectionType(c.client, C.word(connType)))
 }
 

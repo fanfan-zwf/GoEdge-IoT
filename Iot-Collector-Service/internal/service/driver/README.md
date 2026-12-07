@@ -85,11 +85,16 @@ type driverEntry struct {
     callback     func([]model.Value_type) error              // 存下来供 ResetConfig 重连复用
 }
 
+// 单个驱动的全部状态合并到一处（drivers/driverTypes/driverLock 三张 map 合一）
+type managedDriver struct {
+    entry *driverEntry
+    typ   string     // 驱动类型
+    lock  sync.Mutex // 每驱动独立锁：不同 id 并行，同 id 串行
+}
+
 type DriverManager struct {
-    drivers     map[uint]*driverEntry // key = Drive_Config.Id
-    driverTypes map[uint]string
-    driverLock  map[uint]*sync.Mutex  // 每驱动独立锁：不同 id 可并行，同 id 串行
-    mu          sync.RWMutex          // 保护三个 map 本身
+    drivers map[uint]*managedDriver // key = Drive_Config.Id
+    mu      sync.RWMutex            // 只保护 drivers map 本身
 }
 
 var Manager = newDriverManager()   // 包加载即就绪，见坑 5
@@ -104,7 +109,7 @@ case "Siemens_S7":
                          Close: inst.Close, UpdatePoints: inst.UpdatePoints, Write: inst.Write}
 ```
 
-> 两层锁的分工：`Manager.mu` 只保护 map 读写（极短）；`driverLock[id]` 保护该驱动的**业务操作**。取锁一律用 `TryLock` 立即失败而非阻塞，保证接口不会因某个驱动卡在重连上而挂住 HTTP 线程。
+> 两层锁的分工：`Manager.mu` 只保护 map 读写（极短）；`managedDriver.lock`（每驱动一把）保护该驱动的**业务操作**。取锁一律用 `TryLock` 立即失败而非阻塞，保证接口不会因某个驱动卡在重连上而挂住 HTTP 线程。`CreateDriver` 对已存在的 id 复用同一条目、只换 entry/typ，**锁身份跨重复创建保持稳定**（`*managedDriver` 常驻，锁不可拷贝）。
 
 ---
 

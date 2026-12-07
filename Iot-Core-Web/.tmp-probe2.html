@@ -1,0 +1,75 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><style>#map{width:800px;height:600px;background:#eee}</style></head>
+<body>
+<div id="map"></div>
+<pre id="out">PENDING</pre>
+<script>
+const log = [];
+function dump(tag) {
+  const el = document.getElementById("map");
+  const canvases = el.querySelectorAll("canvas");
+  log.push({
+    tag,
+    hasT: typeof window.T,
+    mapClass: typeof window.T?.Map,
+    imageOverlay: typeof window.T?.ImageOverlay,
+    children: el.children.length,
+    canvasCount: canvases.length,
+    canvasSizes: [...canvases].map(c => `${c.width}x${c.height}`),
+    htmlLen: el.innerHTML.length
+  });
+  document.getElementById("out").textContent = JSON.stringify(log, null, 1);
+}
+function loadScript(src) {
+  return new Promise((res, rej) => {
+    const s = document.createElement("script");
+    s.src = src;
+    s.onload = () => res();
+    s.onerror = () => rej(new Error("load fail " + src));
+    document.head.appendChild(s);
+  });
+}
+const TK = "956fb1b87351d11e1964305989ee2217";
+const CORE = `https://api.tianditu.gov.cn/api?v=4.0&tk=${TK}`;
+const EXT = CORE + "&type=imageoverlay";
+(async () => {
+  try {
+    await loadScript(CORE);
+    dump("core-loaded");
+    await loadScript(EXT);
+    dump("ext-loaded");
+    const T = window.T;
+    const map = new T.Map(document.getElementById("map"));
+    map.centerAndZoom(new T.LngLat(118.796, 32.058), 12);
+    dump("map-created");
+    const m1 = new T.Marker(new T.LngLat(118.8, 32.06));
+    m1.setOpacity(1);
+    m1.setZIndexOffset(0);
+    map.addOverLay(m1);
+    dump("marker1-added");
+    try { m1.disableDragging(); } catch (e) { log.push({ dragDisableErr: String(e && e.message || e) }); }
+    try { m1.enableDragging(); } catch (e) { log.push({ dragEnableErr: String(e && e.message || e) }); }
+    dump("drag-toggled");
+    const m2 = new T.Marker(new T.LngLat(118.81, 32.07));
+    m2.setOpacity(1);
+    m2.setZIndexOffset(0);
+    map.addOverLay(m2);
+    dump("marker2-added");
+    setTimeout(() => {
+      try {
+        dump("after-1500ms");
+        log.push({ zoom: map.getZoom && map.getZoom(), center: String(map.getCenter && map.getCenter()) });
+        dump("final");
+      } catch (e) { log.push({ finalErr: String(e) }); }
+      document.title = "DONE";
+    }, 1500);
+  } catch (e) {
+    log.push({ fatal: String(e && e.stack || e) });
+    dump("fatal");
+    document.title = "DONE";
+  }
+})();
+</script>
+</body>
+</html>

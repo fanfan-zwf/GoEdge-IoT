@@ -1,0 +1,1287 @@
+event: meta
+data: {"conversationKey":"ZuYTLmHd2p56wPbqnRjSPw","messageId":64,"model":"doubao-seed-2-1-pro-260915"}
+
+event: status
+data: {"stage":"thinking","text":"正在理解问题","tool":""}
+
+event: status
+data: {"stage":"thinking","text":"正在深度思考","tool":""}
+
+event: reasoning
+data: {"text":"用户"}
+
+event: reasoning
+data: {"text":"需要"}
+
+event: reasoning
+data: {"text":"查询"}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"#"}
+
+event: reasoning
+data: {"text":"絮凝"}
+
+event: reasoning
+data: {"text":"搅拌"}
+
+event: reasoning
+data: {"text":"器"}
+
+event: reasoning
+data: {"text":"频率"}
+
+event: reasoning
+data: {"text":"反馈"}
+
+event: reasoning
+data: {"text":"最近"}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"小时"}
+
+event: reasoning
+data: {"text":"的"}
+
+event: reasoning
+data: {"text":"趋势"}
+
+event: reasoning
+data: {"text":"并"}
+
+event: reasoning
+data: {"text":"画"}
+
+event: reasoning
+data: {"text":"曲线图"}
+
+event: reasoning
+data: {"text":"。"}
+
+event: reasoning
+data: {"text":"我"}
+
+event: reasoning
+data: {"text":"将"}
+
+event: reasoning
+data: {"text":"先"}
+
+event: reasoning
+data: {"text":"查询"}
+
+event: reasoning
+data: {"text":"目标"}
+
+event: reasoning
+data: {"text":"参数"}
+
+event: reasoning
+data: {"text":"的"}
+
+event: reasoning
+data: {"text":"准确"}
+
+event: reasoning
+data: {"text":"标识"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"再"}
+
+event: reasoning
+data: {"text":"获取"}
+
+event: reasoning
+data: {"text":"指定"}
+
+event: reasoning
+data: {"text":"时段"}
+
+event: reasoning
+data: {"text":"的"}
+
+event: reasoning
+data: {"text":"历史"}
+
+event: reasoning
+data: {"text":"数据"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"最后"}
+
+event: reasoning
+data: {"text":"完成"}
+
+event: reasoning
+data: {"text":"曲线图"}
+
+event: reasoning
+data: {"text":"绘制"}
+
+event: reasoning
+data: {"text":"。"}
+
+event: reasoning
+data: {"text":"\n"}
+
+event: status
+data: {"stage":"tool","text":"正在查询点位字典","tool":"get_tag_dict"}
+
+event: status
+data: {"stage":"thinking","text":"正在深度思考","tool":""}
+
+event: reasoning
+data: {"text":"现在"}
+
+event: reasoning
+data: {"text":"拿到"}
+
+event: reasoning
+data: {"text":"了"}
+
+event: reasoning
+data: {"text":"精确"}
+
+event: reasoning
+data: {"text":"tag"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"该"}
+
+event: reasoning
+data: {"text":"tag"}
+
+event: reasoning
+data: {"text":"的"}
+
+event: reasoning
+data: {"text":"参数"}
+
+event: reasoning
+data: {"text":"无需"}
+
+event: reasoning
+data: {"text":"额外"}
+
+event: reasoning
+data: {"text":"确认"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"接下来"}
+
+event: reasoning
+data: {"text":"我"}
+
+event: reasoning
+data: {"text":"将"}
+
+event: reasoning
+data: {"text":"查询"}
+
+event: reasoning
+data: {"text":"最近"}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"小时"}
+
+event: reasoning
+data: {"text":"对应"}
+
+event: reasoning
+data: {"text":"时段"}
+
+event: reasoning
+data: {"text":"的"}
+
+event: reasoning
+data: {"text":"相关"}
+
+event: reasoning
+data: {"text":"数据"}
+
+event: reasoning
+data: {"text":"。"}
+
+event: reasoning
+data: {"text":"为"}
+
+event: reasoning
+data: {"text":"支撑"}
+
+event: reasoning
+data: {"text":"后续"}
+
+event: reasoning
+data: {"text":"曲线图"}
+
+event: reasoning
+data: {"text":"绘制"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"我"}
+
+event: reasoning
+data: {"text":"已"}
+
+event: reasoning
+data: {"text":"确定"}
+
+event: reasoning
+data: {"text":"采用"}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"分钟"}
+
+event: reasoning
+data: {"text":"间隔"}
+
+event: reasoning
+data: {"text":"的"}
+
+event: reasoning
+data: {"text":"分钟"}
+
+event: reasoning
+data: {"text":"级"}
+
+event: reasoning
+data: {"text":"数据"}
+
+event: reasoning
+data: {"text":"采集"}
+
+event: reasoning
+data: {"text":"方式"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"可"}
+
+event: reasoning
+data: {"text":"满足"}
+
+event: reasoning
+data: {"text":"趋势"}
+
+event: reasoning
+data: {"text":"展示"}
+
+event: reasoning
+data: {"text":"需求"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"将"}
+
+event: reasoning
+data: {"text":"调用"}
+
+event: reasoning
+data: {"text":"相关"}
+
+event: reasoning
+data: {"text":"工具"}
+
+event: reasoning
+data: {"text":"获取"}
+
+event: reasoning
+data: {"text":"对应"}
+
+event: reasoning
+data: {"text":"时段"}
+
+event: reasoning
+data: {"text":"的"}
+
+event: reasoning
+data: {"text":"时序"}
+
+event: reasoning
+data: {"text":"数据"}
+
+event: reasoning
+data: {"text":"。"}
+
+event: reasoning
+data: {"text":"\n"}
+
+event: status
+data: {"stage":"tool","text":"正在查询时序数据","tool":"query_ts_data"}
+
+event: status
+data: {"stage":"thinking","text":"正在深度思考","tool":""}
+
+event: reasoning
+data: {"text":"奇怪"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"本次"}
+
+event: reasoning
+data: {"text":"查询"}
+
+event: reasoning
+data: {"text":"返回"}
+
+event: reasoning
+data: {"text":"的数据"}
+
+event: reasoning
+data: {"text":"时间"}
+
+event: reasoning
+data: {"text":"与"}
+
+event: reasoning
+data: {"text":"预期"}
+
+event: reasoning
+data: {"text":"不符"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"统计"}
+
+event: reasoning
+data: {"text":"值"}
+
+event: reasoning
+data: {"text":"全"}
+
+event: reasoning
+data: {"text":"为"}
+
+event: reasoning
+data: {"text":"0"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"我"}
+
+event: reasoning
+data: {"text":"将"}
+
+event: reasoning
+data: {"text":"先"}
+
+event: reasoning
+data: {"text":"调用"}
+
+event: reasoning
+data: {"text":"相关"}
+
+event: reasoning
+data: {"text":"工具"}
+
+event: reasoning
+data: {"text":"绘制"}
+
+event: reasoning
+data: {"text":"曲线图"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"后续"}
+
+event: reasoning
+data: {"text":"再"}
+
+event: reasoning
+data: {"text":"向"}
+
+event: reasoning
+data: {"text":"用户"}
+
+event: reasoning
+data: {"text":"如实"}
+
+event: reasoning
+data: {"text":"告知"}
+
+event: reasoning
+data: {"text":"该"}
+
+event: reasoning
+data: {"text":"异常"}
+
+event: reasoning
+data: {"text":"情况"}
+
+event: reasoning
+data: {"text":"。"}
+
+event: reasoning
+data: {"text":"已"}
+
+event: reasoning
+data: {"text":"确定"}
+
+event: reasoning
+data: {"text":"图表"}
+
+event: reasoning
+data: {"text":"为"}
+
+event: reasoning
+data: {"text":"折线"}
+
+event: reasoning
+data: {"text":"图"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"Y"}
+
+event: reasoning
+data: {"text":"轴"}
+
+event: reasoning
+data: {"text":"为"}
+
+event: reasoning
+data: {"text":"“"}
+
+event: reasoning
+data: {"text":"频率"}
+
+event: reasoning
+data: {"text":"反馈"}
+
+event: reasoning
+data: {"text":"”"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"无"}
+
+event: reasoning
+data: {"text":"阈值"}
+
+event: reasoning
+data: {"text":"。"}
+
+event: reasoning
+data: {"text":"\n"}
+
+event: status
+data: {"stage":"tool","text":"正在生成图表","tool":"render_chart"}
+
+event: action
+data: {"actionType":"render_chart","chartId":"c_64_1796645203589","chartType":"line","seriesName":"频率反馈","showArea":false,"threshold":0,"title":"1#絮凝搅拌器频率反馈 · 最近1小时","traceId":92,"yAxisName":"频率反馈"}
+
+event: status
+data: {"stage":"thinking","text":"正在深度思考","tool":""}
+
+event: reasoning
+data: {"text":"现在"}
+
+event: reasoning
+data: {"text":"需要"}
+
+event: reasoning
+data: {"text":"整理"}
+
+event: reasoning
+data: {"text":"结果"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"#"}
+
+event: reasoning
+data: {"text":"絮凝"}
+
+event: reasoning
+data: {"text":"搅拌"}
+
+event: reasoning
+data: {"text":"器"}
+
+event: reasoning
+data: {"text":"近"}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"小时"}
+
+event: reasoning
+data: {"text":"频率"}
+
+event: reasoning
+data: {"text":"反馈"}
+
+event: reasoning
+data: {"text":"有效值"}
+
+event: reasoning
+data: {"text":"均"}
+
+event: reasoning
+data: {"text":"为"}
+
+event: reasoning
+data: {"text":"0"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"本次"}
+
+event: reasoning
+data: {"text":"查询"}
+
+event: reasoning
+data: {"text":"返回"}
+
+event: reasoning
+data: {"text":"的"}
+
+event: reasoning
+data: {"text":"时间"}
+
+event: reasoning
+data: {"text":"戳"}
+
+event: reasoning
+data: {"text":"疑似"}
+
+event: reasoning
+data: {"text":"存在"}
+
+event: reasoning
+data: {"text":"异常"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"已"}
+
+event: reasoning
+data: {"text":"生成"}
+
+event: reasoning
+data: {"text":"对应"}
+
+event: reasoning
+data: {"text":"曲线图"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"相关"}
+
+event: reasoning
+data: {"text":"统计"}
+
+event: reasoning
+data: {"text":"数据"}
+
+event: reasoning
+data: {"text":"已"}
+
+event: reasoning
+data: {"text":"整理"}
+
+event: reasoning
+data: {"text":"完成"}
+
+event: reasoning
+data: {"text":"。"}
+
+event: reasoning
+data: {"text":"\n\n"}
+
+event: reasoning
+data: {"text":"本次"}
+
+event: reasoning
+data: {"text":"查询"}
+
+event: reasoning
+data: {"text":"共"}
+
+event: reasoning
+data: {"text":"获取"}
+
+event: reasoning
+data: {"text":"有效"}
+
+event: reasoning
+data: {"text":"样本"}
+
+event: reasoning
+data: {"text":"2"}
+
+event: reasoning
+data: {"text":"3"}
+
+event: reasoning
+data: {"text":"个"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"数据"}
+
+event: reasoning
+data: {"text":"缺失"}
+
+event: reasoning
+data: {"text":"率"}
+
+event: reasoning
+data: {"text":"约"}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"4"}
+
+event: reasoning
+data: {"text":"."}
+
+event: reasoning
+data: {"text":"7"}
+
+event: reasoning
+data: {"text":"3"}
+
+event: reasoning
+data: {"text":"%"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"另有"}
+
+event: reasoning
+data: {"text":"5"}
+
+event: reasoning
+data: {"text":"3"}
+
+event: reasoning
+data: {"text":"个"}
+
+event: reasoning
+data: {"text":"非"}
+
+event: reasoning
+data: {"text":"数值"}
+
+event: reasoning
+data: {"text":"采样"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"返回"}
+
+event: reasoning
+data: {"text":"的"}
+
+event: reasoning
+data: {"text":"有效"}
+
+event: reasoning
+data: {"text":"数据"}
+
+event: reasoning
+data: {"text":"时间"}
+
+event: reasoning
+data: {"text":"戳"}
+
+event: reasoning
+data: {"text":"集中"}
+
+event: reasoning
+data: {"text":"在"}
+
+event: reasoning
+data: {"text":"今日"}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"点"}
+
+event: reasoning
+data: {"text":"到"}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"2"}
+
+event: reasoning
+data: {"text":"点"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"和"}
+
+event: reasoning
+data: {"text":"指定"}
+
+event: reasoning
+data: {"text":"的"}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"9"}
+
+event: reasoning
+data: {"text":"点"}
+
+event: reasoning
+data: {"text":"到"}
+
+event: reasoning
+data: {"text":"2"}
+
+event: reasoning
+data: {"text":"0"}
+
+event: reasoning
+data: {"text":"点"}
+
+event: reasoning
+data: {"text":"查询"}
+
+event: reasoning
+data: {"text":"区间"}
+
+event: reasoning
+data: {"text":"存在"}
+
+event: reasoning
+data: {"text":"偏差"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"建议"}
+
+event: reasoning
+data: {"text":"检查"}
+
+event: reasoning
+data: {"text":"采集"}
+
+event: reasoning
+data: {"text":"器"}
+
+event: reasoning
+data: {"text":"时间"}
+
+event: reasoning
+data: {"text":"同步"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"可"}
+
+event: reasoning
+data: {"text":"尝试"}
+
+event: reasoning
+data: {"text":"扩大"}
+
+event: reasoning
+data: {"text":"查询"}
+
+event: reasoning
+data: {"text":"范围"}
+
+event: reasoning
+data: {"text":"复查"}
+
+event: reasoning
+data: {"text":"。"}
+
+event: reasoning
+data: {"text":"\n"}
+
+event: status
+data: {"stage":"writing","text":"正在整理回答","tool":""}
+
+event: delta
+data: {"text":"已"}
+
+event: delta
+data: {"text":"为"}
+
+event: delta
+data: {"text":"你"}
+
+event: delta
+data: {"text":"生成"}
+
+event: delta
+data: {"text":"1"}
+
+event: delta
+data: {"text":"#"}
+
+event: delta
+data: {"text":"絮凝"}
+
+event: delta
+data: {"text":"搅拌"}
+
+event: delta
+data: {"text":"器"}
+
+event: delta
+data: {"text":"频率"}
+
+event: delta
+data: {"text":"反馈"}
+
+event: delta
+data: {"text":"最近"}
+
+event: delta
+data: {"text":"1"}
+
+event: delta
+data: {"text":"小时"}
+
+event: delta
+data: {"text":"的"}
+
+event: delta
+data: {"text":"曲线图"}
+
+event: delta
+data: {"text":"。"}
+
+event: delta
+data: {"text":"\n"}
+
+event: delta
+data: {"text":"2"}
+
+event: delta
+data: {"text":"0"}
+
+event: delta
+data: {"text":"2"}
+
+event: delta
+data: {"text":"6"}
+
+event: delta
+data: {"text":"-"}
+
+event: delta
+data: {"text":"1"}
+
+event: delta
+data: {"text":"2"}
+
+event: delta
+data: {"text":"-"}
+
+event: delta
+data: {"text":"0"}
+
+event: delta
+data: {"text":"7"}
+
+event: delta
+data: {"text":" "}
+
+event: delta
+data: {"text":"1"}
+
+event: delta
+data: {"text":"9"}
+
+event: delta
+data: {"text":":"}
+
+event: delta
+data: {"text":"0"}
+
+event: delta
+data: {"text":"6"}
+
+event: delta
+data: {"text":"至"}
+
+event: delta
+data: {"text":"2"}
+
+event: delta
+data: {"text":"0"}
+
+event: delta
+data: {"text":":"}
+
+event: delta
+data: {"text":"0"}
+
+event: delta
+data: {"text":"6"}
+
+event: delta
+data: {"text":"区间"}
+
+event: delta
+data: {"text":"内"}
+
+event: delta
+data: {"text":"，"}
+
+event: delta
+data: {"text":"查询"}
+
+event: delta
+data: {"text":"到"}
+
+event: delta
+data: {"text":"的"}
+
+event: delta
+data: {"text":"有效"}
+
+event: delta
+data: {"text":"样本"}
+
+event: delta
+data: {"text":"频率"}
+
+event: delta
+data: {"text":"反馈"}
+
+event: delta
+data: {"text":"均"}
+
+event: delta
+data: {"text":"为"}
+
+event: delta
+data: {"text":"0"}
+
+event: delta
+data: {"text":"，"}
+
+event: delta
+data: {"text":"最大值"}
+
+event: delta
+data: {"text":"、"}
+
+event: delta
+data: {"text":"最小值"}
+
+event: delta
+data: {"text":"、"}
+
+event: delta
+data: {"text":"平均值"}
+
+event: delta
+data: {"text":"均"}
+
+event: delta
+data: {"text":"为"}
+
+event: delta
+data: {"text":"0"}
+
+event: delta
+data: {"text":"。"}
+
+event: delta
+data: {"text":"\n"}
+
+event: delta
+data: {"text":"本次"}
+
+event: delta
+data: {"text":"查询"}
+
+event: delta
+data: {"text":"共"}
+
+event: delta
+data: {"text":"统计"}
+
+event: delta
+data: {"text":"有效"}
+
+event: delta
+data: {"text":"样本"}
+
+event: delta
+data: {"text":"2"}
+
+event: delta
+data: {"text":"3"}
+
+event: delta
+data: {"text":"个"}
+
+event: delta
+data: {"text":"，"}
+
+event: delta
+data: {"text":"数据"}
+
+event: delta
+data: {"text":"缺失"}
+
+event: delta
+data: {"text":"率"}
+
+event: delta
+data: {"text":"1"}
+
+event: delta
+data: {"text":"4"}
+
+event: delta
+data: {"text":"."}
+
+event: delta
+data: {"text":"7"}
+
+event: delta
+data: {"text":"3"}
+
+event: delta
+data: {"text":"%"}
+
+event: delta
+data: {"text":"，"}
+
+event: delta
+data: {"text":"另有"}
+
+event: delta
+data: {"text":"5"}
+
+event: delta
+data: {"text":"3"}
+
+event: delta
+data: {"text":"个"}
+
+event: delta
+data: {"text":"非"}
+
+event: delta
+data: {"text":"数值"}
+
+event: delta
+data: {"text":"采样"}
+
+event: delta
+data: {"text":"；"}
+
+event: delta
+data: {"text":"返回"}
+
+event: delta
+data: {"text":"的"}
+
+event: delta
+data: {"text":"有效"}
+
+event: delta
+data: {"text":"数据"}
+
+event: delta
+data: {"text":"时间"}
+
+event: delta
+data: {"text":"戳"}
+
+event: delta
+data: {"text":"集中"}
+
+event: delta
+data: {"text":"在"}
+
+event: delta
+data: {"text":"今日"}
+
+event: delta
+data: {"text":"1"}
+
+event: delta
+data: {"text":"1"}
+
+event: delta
+data: {"text":":"}
+
+event: delta
+data: {"text":"0"}
+
+event: delta
+data: {"text":"7"}
+
+event: delta
+data: {"text":"至"}
+
+event: delta
+data: {"text":"1"}
+
+event: delta
+data: {"text":"2"}
+
+event: delta
+data: {"text":":"}
+
+event: delta
+data: {"text":"0"}
+
+event: delta
+data: {"text":"4"}
+
+event: delta
+data: {"text":"，"}
+
+event: delta
+data: {"text":"与"}
+
+event: delta
+data: {"text":"指定"}
+
+event: delta
+data: {"text":"查询"}
+
+event: delta
+data: {"text":"区间"}
+
+event: delta
+data: {"text":"存在"}
+
+event: delta
+data: {"text":"偏差"}
+
+event: delta
+data: {"text":"，"}
+
+event: delta
+data: {"text":"建议"}
+
+event: delta
+data: {"text":"检查"}
+
+event: delta
+data: {"text":"采集"}
+
+event: delta
+data: {"text":"器"}
+
+event: delta
+data: {"text":"时间"}
+
+event: delta
+data: {"text":"同步"}
+
+event: delta
+data: {"text":"，"}
+
+event: delta
+data: {"text":"也"}
+
+event: delta
+data: {"text":"可"}
+
+event: delta
+data: {"text":"尝试"}
+
+event: delta
+data: {"text":"扩大"}
+
+event: delta
+data: {"text":"时间"}
+
+event: delta
+data: {"text":"范围"}
+
+event: delta
+data: {"text":"复查"}
+
+event: delta
+data: {"text":"。"}
+
+event: done
+data: {"latencyMs":40033,"messageId":64,"tokensIn":11342,"tokensOut":1585}
+

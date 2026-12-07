@@ -1,0 +1,567 @@
+event: meta
+data: {"conversationKey":"2E9ozqYAzouYN_RxEpYQMg","messageId":62,"model":"doubao-seed-2-1-pro-260915"}
+
+event: status
+data: {"stage":"thinking","text":"正在理解问题","tool":""}
+
+event: status
+data: {"stage":"thinking","text":"正在深度思考","tool":""}
+
+event: reasoning
+data: {"text":"用户"}
+
+event: reasoning
+data: {"text":"需要"}
+
+event: reasoning
+data: {"text":"查询"}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"#"}
+
+event: reasoning
+data: {"text":"絮凝"}
+
+event: reasoning
+data: {"text":"搅拌"}
+
+event: reasoning
+data: {"text":"器"}
+
+event: reasoning
+data: {"text":"频率"}
+
+event: reasoning
+data: {"text":"反馈"}
+
+event: reasoning
+data: {"text":"最近"}
+
+event: reasoning
+data: {"text":"三天"}
+
+event: reasoning
+data: {"text":"的"}
+
+event: reasoning
+data: {"text":"趋势"}
+
+event: reasoning
+data: {"text":"并"}
+
+event: reasoning
+data: {"text":"画"}
+
+event: reasoning
+data: {"text":"曲线图"}
+
+event: reasoning
+data: {"text":"。"}
+
+event: reasoning
+data: {"text":"我"}
+
+event: reasoning
+data: {"text":"将"}
+
+event: reasoning
+data: {"text":"先"}
+
+event: reasoning
+data: {"text":"获取"}
+
+event: reasoning
+data: {"text":"对应"}
+
+event: reasoning
+data: {"text":"Tag"}
+
+event: reasoning
+data: {"text":"。"}
+
+event: reasoning
+data: {"text":"\n"}
+
+event: status
+data: {"stage":"tool","text":"正在查询点位字典","tool":"get_tag_dict"}
+
+event: status
+data: {"stage":"thinking","text":"正在深度思考","tool":""}
+
+event: reasoning
+data: {"text":"用户"}
+
+event: reasoning
+data: {"text":"说"}
+
+event: reasoning
+data: {"text":"的"}
+
+event: reasoning
+data: {"text":"是"}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"#"}
+
+event: reasoning
+data: {"text":"絮凝"}
+
+event: reasoning
+data: {"text":"搅拌"}
+
+event: reasoning
+data: {"text":"器"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"已"}
+
+event: reasoning
+data: {"text":"确定"}
+
+event: reasoning
+data: {"text":"选择"}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"#"}
+
+event: reasoning
+data: {"text":"絮凝"}
+
+event: reasoning
+data: {"text":"搅拌"}
+
+event: reasoning
+data: {"text":"器"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"接下来"}
+
+event: reasoning
+data: {"text":"将"}
+
+event: reasoning
+data: {"text":"查询"}
+
+event: reasoning
+data: {"text":"其"}
+
+event: reasoning
+data: {"text":"最近"}
+
+event: reasoning
+data: {"text":"三天"}
+
+event: reasoning
+data: {"text":"的"}
+
+event: reasoning
+data: {"text":"平均"}
+
+event: reasoning
+data: {"text":"运行"}
+
+event: reasoning
+data: {"text":"数据"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"适配"}
+
+event: reasoning
+data: {"text":"1"}
+
+event: reasoning
+data: {"text":"小时"}
+
+event: reasoning
+data: {"text":"时间"}
+
+event: reasoning
+data: {"text":"间隔"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"后续"}
+
+event: reasoning
+data: {"text":"渲染"}
+
+event: reasoning
+data: {"text":"图表"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"先"}
+
+event: reasoning
+data: {"text":"执行"}
+
+event: reasoning
+data: {"text":"数据"}
+
+event: reasoning
+data: {"text":"查询"}
+
+event: reasoning
+data: {"text":"操作"}
+
+event: reasoning
+data: {"text":"。"}
+
+event: reasoning
+data: {"text":"\n"}
+
+event: status
+data: {"stage":"tool","text":"正在查询时序数据","tool":"query_ts_data"}
+
+event: status
+data: {"stage":"thinking","text":"正在深度思考","tool":""}
+
+event: reasoning
+data: {"text":"工具"}
+
+event: reasoning
+data: {"text":"返回"}
+
+event: reasoning
+data: {"text":"UP"}
+
+event: reasoning
+data: {"text":"STREAM"}
+
+event: reasoning
+data: {"text":"_TIMEOUT"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"我"}
+
+event: reasoning
+data: {"text":"将"}
+
+event: reasoning
+data: {"text":"告知"}
+
+event: reasoning
+data: {"text":"用户"}
+
+event: reasoning
+data: {"text":"数据"}
+
+event: reasoning
+data: {"text":"服务"}
+
+event: reasoning
+data: {"text":"暂"}
+
+event: reasoning
+data: {"text":"不可"}
+
+event: reasoning
+data: {"text":"用"}
+
+event: reasoning
+data: {"text":"，"}
+
+event: reasoning
+data: {"text":"建议"}
+
+event: reasoning
+data: {"text":"缩"}
+
+event: reasoning
+data: {"text":"窄"}
+
+event: reasoning
+data: {"text":"查询"}
+
+event: reasoning
+data: {"text":"范围"}
+
+event: reasoning
+data: {"text":"或"}
+
+event: reasoning
+data: {"text":"稍后"}
+
+event: reasoning
+data: {"text":"重试"}
+
+event: reasoning
+data: {"text":"。"}
+
+event: reasoning
+data: {"text":"\n"}
+
+event: status
+data: {"stage":"writing","text":"正在整理回答","tool":""}
+
+event: delta
+data: {"text":"查询"}
+
+event: delta
+data: {"text":"失败"}
+
+event: delta
+data: {"text":"："}
+
+event: delta
+data: {"text":"1"}
+
+event: delta
+data: {"text":"#"}
+
+event: delta
+data: {"text":"絮凝"}
+
+event: delta
+data: {"text":"搅拌"}
+
+event: delta
+data: {"text":"器"}
+
+event: delta
+data: {"text":"频率"}
+
+event: delta
+data: {"text":"反馈"}
+
+event: delta
+data: {"text":"近"}
+
+event: delta
+data: {"text":"三天"}
+
+event: delta
+data: {"text":"的数据"}
+
+event: delta
+data: {"text":"服务"}
+
+event: delta
+data: {"text":"响应"}
+
+event: delta
+data: {"text":"超时"}
+
+event: delta
+data: {"text":"（"}
+
+event: delta
+data: {"text":"UP"}
+
+event: delta
+data: {"text":"STREAM"}
+
+event: delta
+data: {"text":"_TIMEOUT"}
+
+event: delta
+data: {"text":"）"}
+
+event: delta
+data: {"text":"，"}
+
+event: delta
+data: {"text":"暂时"}
+
+event: delta
+data: {"text":"没有"}
+
+event: delta
+data: {"text":"拿到"}
+
+event: delta
+data: {"text":"趋势"}
+
+event: delta
+data: {"text":"数据"}
+
+event: delta
+data: {"text":"，"}
+
+event: delta
+data: {"text":"因此"}
+
+event: delta
+data: {"text":"无法"}
+
+event: delta
+data: {"text":"生成"}
+
+event: delta
+data: {"text":"曲线图"}
+
+event: delta
+data: {"text":"。"}
+
+event: delta
+data: {"text":"\n\n"}
+
+event: delta
+data: {"text":"建议"}
+
+event: delta
+data: {"text":"稍后"}
+
+event: delta
+data: {"text":"重试"}
+
+event: delta
+data: {"text":"，"}
+
+event: delta
+data: {"text":"或"}
+
+event: delta
+data: {"text":"把"}
+
+event: delta
+data: {"text":"时间"}
+
+event: delta
+data: {"text":"范围"}
+
+event: delta
+data: {"text":"缩小"}
+
+event: delta
+data: {"text":"到"}
+
+event: delta
+data: {"text":"最近"}
+
+event: delta
+data: {"text":" "}
+
+event: delta
+data: {"text":"6"}
+
+event: delta
+data: {"text":"～"}
+
+event: delta
+data: {"text":"1"}
+
+event: delta
+data: {"text":"2"}
+
+event: delta
+data: {"text":" "}
+
+event: delta
+data: {"text":"小时"}
+
+event: delta
+data: {"text":"我"}
+
+event: delta
+data: {"text":"再"}
+
+event: delta
+data: {"text":"帮"}
+
+event: delta
+data: {"text":"你"}
+
+event: delta
+data: {"text":"查"}
+
+event: delta
+data: {"text":"。"}
+
+event: delta
+data: {"text":"点位"}
+
+event: delta
+data: {"text":"已"}
+
+event: delta
+data: {"text":"确"}
+
+event: delta
+data: {"text":"认为"}
+
+event: delta
+data: {"text":" /"}
+
+event: delta
+data: {"text":"净水"}
+
+event: delta
+data: {"text":"站"}
+
+event: delta
+data: {"text":"/"}
+
+event: delta
+data: {"text":"3"}
+
+event: delta
+data: {"text":"1"}
+
+event: delta
+data: {"text":"5"}
+
+event: delta
+data: {"text":"/"}
+
+event: delta
+data: {"text":"DB"}
+
+event: delta
+data: {"text":"1"}
+
+event: delta
+data: {"text":"/"}
+
+event: delta
+data: {"text":"1"}
+
+event: delta
+data: {"text":"#"}
+
+event: delta
+data: {"text":"絮凝"}
+
+event: delta
+data: {"text":"搅拌"}
+
+event: delta
+data: {"text":"器"}
+
+event: delta
+data: {"text":"频率"}
+
+event: delta
+data: {"text":"反馈"}
+
+event: delta
+data: {"text":"。"}
+
+event: done
+data: {"latencyMs":21482,"messageId":62,"tokensIn":7828,"tokensOut":546}
+

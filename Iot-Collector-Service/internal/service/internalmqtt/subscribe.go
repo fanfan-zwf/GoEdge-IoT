@@ -5,11 +5,9 @@ import (
 	"collector/internal/infra/mqtt"
 	"collector/internal/model"
 	"collector/internal/repo/mysql"
-	"collector/internal/repo/redis"
 	"collector/internal/service/collector"
 	"collector/internal/service/driver"
 	"collector/pkg/conv"
-	"collector/pkg/security"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -21,15 +19,6 @@ import (
 	"strings"
 	"syscall"
 	"time"
-)
-
-// mqttTokenBytes 生成临时令牌使用的随机字节数（与 handler 登录令牌一致）
-const mqttTokenBytes = 32
-
-// 临时令牌默认 TTL（tokenReq 未显式提供时回退）
-const (
-	defaultAccessTTL  = 15 * time.Minute
-	defaultRefreshTTL = 168 * time.Hour
 )
 
 // 写值类型名 → reflect.Type（与 handler.point.typeMap 保持一致，用于精确转换下发值）
@@ -296,12 +285,13 @@ func recoverGoroutine(what string) {
 	}
 }
 
-// handleToken 增加临时 handler token：为 access_key 生成短(access)/长(refresh)令牌并直写 Redis（不落账户表），
-// 令牌绑定 IP 置空以跳过会话 IP 校验；生成结果通过回执主题返回。
+// handleToken 增加临时 handler token：签发逻辑已抽到 handler.IssueTokens（与 HTTP 的
+// internal/issue-token 共用一份：同样 IP 置空、同样内嵌 user_id、同样拒禁用账号），
+// 本函数只负责 MQTT 侧的解析、回执与审计。生成结果通过回执主题返回。
 // 临时令牌拿到后就能直接访问所有授权接口，等同一次登陆，所以记 Log_Operate_Login；
 // 只记目标 access_key / 用户 id / TTL，令牌明文绝不入库。
 func handleToken(topic string, data []byte) {
-	var req tokenReq
+	var req handler.TokenIssueReq
 	if err := json.Unmarshal(data, &req); err != nil {
 		reason := "令牌请求解析失败: " + err.Error()
 		logMqttFail(topic, mysql.Log_Type_Account, mysql.Log_Operate_Login, reason, data, nil)
@@ -314,96 +304,22 @@ func handleToken(topic string, data []byte) {
 			map[string]any{"access_key": req.AccessKey})
 		publishResult("token", false, reason, nil)
 	}
-	if req.AccessKey == "" {
-		fail("access_key 不能为空")
+
+	res, issErr := handler.IssueTokens(req, "internal-mqtt")
+	if issErr != nil {
+		fail(issErr.Msg)
 		return
-	}
-
-	accessTTL := parseTTL(req.AccessTokenTTL, defaultAccessTTL)
-	refreshTTL := parseTTL(req.RefreshTokenTTL, defaultRefreshTTL)
-
-	// 缺省两者都签发；可单独只要长令牌（with_access_token=false）或只要短令牌（with_refresh_token=false）
-	withAccess := req.WithAccessToken == nil || *req.WithAccessToken
-	withRefresh := req.WithRefreshToken == nil || *req.WithRefreshToken
-	if !withAccess && !withRefresh {
-		fail("with_access_token 与 with_refresh_token 不能同时为 false")
-		return
-	}
-
-	// 令牌需内嵌主体 id（请求期 RBAC/日志直接取用、不再查库），故按 access_key 解析登录用户
-	uacc, found, err := mysql.User__Query_By_Access_Key(req.AccessKey)
-	if err != nil {
-		fail("查询账号失败: " + err.Error())
-		return
-	}
-	if !found {
-		fail("access_key 对应的登录用户不存在")
-		return
-	}
-
-	session := redis.Auth_Token_Info{
-		User_Id:    uacc.Id,
-		Access_Key: req.AccessKey,
-		IP:         "", // 置空跳过 IP 一致性校验，便于 MQTT 远程签发
-		User_Agent: "internal-mqtt",
-		Issued_At:  time.Now(),
-	}
-
-	result := map[string]any{
-		"access_key": req.AccessKey,
-		"token_type": "Bearer",
-	}
-
-	// 短令牌（access）
-	if withAccess {
-		accessToken, err := security.GenKey(mqttTokenBytes)
-		if err != nil {
-			fail("生成访问令牌失败: " + err.Error())
-			return
-		}
-		if err := redis.Auth_Access_Token_Add(accessToken, session, accessTTL); err != nil {
-			fail("写入访问令牌失败: " + err.Error())
-			return
-		}
-		result["access_token"] = accessToken
-		result["expires_in"] = int64(accessTTL.Seconds())
-	}
-
-	// 长令牌（refresh）
-	if withRefresh {
-		refreshToken, err := security.GenKey(mqttTokenBytes)
-		if err != nil {
-			fail("生成刷新令牌失败: " + err.Error())
-			return
-		}
-		if err := redis.Auth_Refresh_Token_Add(refreshToken, session, refreshTTL); err != nil {
-			fail("写入刷新令牌失败: " + err.Error())
-			return
-		}
-		result["refresh_token"] = refreshToken
-		result["refresh_expires"] = int64(refreshTTL.Seconds())
 	}
 
 	// 签发成功：记下被代登的账号、签了哪几种令牌与有效期，令牌值本身不入库
 	logMqtt(topic, mysql.Log_Type_Account, mysql.Log_Operate_Login, map[string]any{
-		"action": "issue_token", "target_access_key": req.AccessKey, "user_id": uacc.Id,
-		"with_access": withAccess, "with_refresh": withRefresh,
-		"access_ttl": accessTTL.String(), "refresh_ttl": refreshTTL.String(),
-		"ip_bound": false, "user_agent": session.User_Agent,
+		"action": "issue_token", "target_access_key": res.AccessKey, "user_id": res.UserId,
+		"renewed":     res.Renewed,
+		"with_access": res.WithAccess, "with_refresh": res.WithRefresh,
+		"access_ttl": res.AccessTTL.String(), "refresh_ttl": res.RefreshTTL.String(),
+		"ip_bound": false, "user_agent": "internal-mqtt",
 	})
-	publishResult("token", true, "ok", result)
-}
-
-// parseTTL 解析 duration 字符串，空或非法时回退默认值。
-func parseTTL(s string, def time.Duration) time.Duration {
-	if s == "" {
-		return def
-	}
-	d, err := time.ParseDuration(s)
-	if err != nil || d <= 0 {
-		return def
-	}
-	return d
+	publishResult("token", true, "ok", res.ResponseData())
 }
 
 // handleConfigUpdate 更新所有配置：从 json 里的 http 地址下载表格(xlsx)，全量导入后刷新点位缓存与驱动。

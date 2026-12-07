@@ -12,7 +12,7 @@
 
 | 文件 | 行数 | 职责 |
 |------|------|------|
-| `siemens.go` | 1229 | 驱动主体：`New`/`UpdatePoints`/组包/连接/退避重连/轮询/解析/写入 |
+| `siemens.go` | 1229 | 驱动主体：`New`/`UpdatePoints`/组包/连接/重连/轮询/解析/写入 |
 | `new.go` | 218 | 配置解析：`Drive_Config_Switch`（驱动 JSON）、`Point_Config_Switch`（S7 地址串或 JSON）、类型名映射 |
 | `packet.go` | 285 | 常量（PDU/MaxVars/开销）、`ValueTypeToByteLen`、`PackS7AddressPackages` 合并算法 |
 | `snap7_cgo.go` | 1779 | snap7 全量 CGO 绑定：Client（同步+异步）/Server/Partner、错误码、`S7DataItem` |
@@ -79,10 +79,7 @@
   "Slot": 1,
   "ConnectionType": 2,
   "Retry_timeout": "3s",
-  "Connect_timeout": "10s",
-  "Response_timeout": "10s",
   "Delay_between_polls": "0s",
-  "Max_reconnect_interval": "30s",
   "Local_TSAP": 0,
   "Remote_TSAP": 0
 }
@@ -93,10 +90,8 @@
 | `Address` | string | **是** | — | PLC IP（不带端口，S7 端口 102 由 snap7 处理） |
 | `Rack` | int | 否 | 0 | 机架号，合法范围 **0–7** |
 | `Slot` | int | 否 | **2** | 槽位号，合法范围 **0–31**；S7-1200/1500 通常是 **1**（`Slot<=0` 会被改成 2，务必显式写 1） |
-| `ConnectionType` | int | 否 | 2 | 1=PG 编程设备、2=OP 操作面板、3=Basic |
-| `Retry_timeout` | `conv.Duration` | 否 | `3s` | 指数退避的**初始**间隔 |
-| `Max_reconnect_interval` | `conv.Duration` | 否 | `30s` | 指数退避封顶 |
-| `Connect_timeout` / `Response_timeout` | `conv.Duration` | 否 | `10s` | 分别映射 `ParamSendTimeout` / `ParamRecvTimeout`（毫秒） |
+| `ConnectionType` | uint16 | 否 | 2 | 1=PG 编程设备、2=OP 操作面板、3=Basic（snap7 原生 word） |
+| `Retry_timeout` | `conv.Duration` | 否 | `3s` | 连接失败后的固定重试间隔 |
 | `Delay_between_polls` | `conv.Duration` | 否 | `0` | 每**轮**结束后的 sleep |
 | `Local_TSAP` / `Remote_TSAP` | uint16（JSON 里写十进制数） | 否 | `0`=自动推导 | 手动覆盖，见 4.3 |
 
@@ -175,7 +170,7 @@ remote = ConnectionType << 8 + Rack*0x20 + Slot
 | `Drive_Id`, `Config` | — | 驱动标识与配置 |
 | `Points`、`Read_Packet_S7DataItem`、`Read_Packet_S7DataItem_Point`、`negotiatedPDU` | `mu sync.RWMutex` | **派生数据与 Points 一起整体发布新引用**；读方取快照后基于本地引用操作，已发布对象不再原地改 |
 | `client`、`closed`、`reconnectGen` | `lifeMu sync.Mutex` | 连接生命周期状态 |
-| `retryCount`、`readFailStreak` | 仅重连/轮询协程 | 退避与失败计数 |
+| `readFailStreak` | 仅重连/轮询协程 | 读失败轮数计数 |
 | `Read_External_Mappings func([]model.Value_type) error` | `Connect` 注入 | 数据上报回调 |
 
 ### 5.2 方法
@@ -217,9 +212,11 @@ remote = ConnectionType << 8 + Rack*0x20 + Slot
 New → Read_Packet(默认PDU) → Connect(cb)
    lifeMu: closed=false, reconnectGen++=gen
    connect(gen):
-     NewSnap7Client → buildAutoTSAP(可被 Local_TSAP/Remote_TSAP 覆盖) → SetConnectionParams
-     SetParam(ParamPDURequest, 960) → SetParam(ParamSendTimeout/RecvTimeout)
-     Connect() 失败 → Disconnect() + Destroy()（主动发 FIN，避免半开连接堆积）
+     NewSnap7Client → TSAP 二选一（均用 snap7 原生 API）：
+         · 自动(Local_TSAP=Remote_TSAP=0)：SetConnectionType(connType)，随后用 ConnectTo(addr,rack,slot) 让库自行推导 TSAP
+         · 手动(两侧都填，用于 CP 343-1 Advanced 等)：SetConnectionParams(addr, Local_TSAP, Remote_TSAP)，随后用 Connect()
+     SetParam(ParamPDURequest, 960)（收/发超时不再显式设置，沿用 snap7 库默认）
+     连接失败 → Disconnect() + Destroy()（主动发 FIN，避免半开连接堆积）
      lifeMu 下发布：若 closed 或 gen 已过期 → 丢弃这条连接并返回"连接结果已作废"
      GetPduLength → negotiatedPDU → 用真实 PDU 重新 Read_Packet()
    成功 → go polling(gen)；失败 → go { reconnect(gen) → polling(gen) } 且 Connect 返回 nil
@@ -245,8 +242,8 @@ polling(gen):
         sleep(Delay_between_polls) }
 ```
 
-重连策略：每轮先做 `s7ConnectBurst(2)` 次**快速建连尝试**（间隔 `s7ConnectBurstPause(1s)`），
-两次都失败才 `sleep(interval)` 并令 `interval *= 2`，封顶 `Max_reconnect_interval`；连上即复位 `retryCount`。
+重连策略：连接失败后按**固定间隔** `Retry_timeout` 反复重试（不做指数退避、不封顶），
+每轮先释放旧连接再发起一次 `connect()`，连上即返回。
 设计动机见代码注释：*重连要在烂链路上重新赌一次 ISO/COTP 握手，代价远高于一次读超时*。
 
 ### 6.4 解析 `analysis`
@@ -277,7 +274,7 @@ polling(gen):
 | `字节偏移越界` | 合并包的 `Start` 与点位 `Start` 不一致 → 检查同 DB 内地址重叠 |
 | 写入生效但同字节其他位被清 | 只有 bool 走预读-改-写；非 bool 是整段覆盖，同字节混布点位需拆成两个 bool 点 |
 | `无有效的可读点位` → 驱动创建失败 | 该驱动下所有点 `RW_Cancel` 都是 1/3 |
-| 读超时后整轮不刷新 | 弱网下先按 `s7ReadRetries/s7ReconnectAfterFailures` 重试，最长 2 轮才判重连；可上调 `Max_reconnect_interval` 观察 |
+| 读超时后整轮不刷新 | 弱网下先按 `s7ReadRetries/s7ReconnectAfterFailures` 重试，最长 2 轮才判重连；重连以固定间隔 `Retry_timeout` 重试，可适当调大以减少对单资源 PLC 的冲击 |
 
 ---
 

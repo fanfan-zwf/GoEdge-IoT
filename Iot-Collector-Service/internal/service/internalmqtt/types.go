@@ -22,18 +22,8 @@ type restartReq struct {
 	DriveIds []uint `json:"drive_ids"` // 仅 target=driver 时生效；空=全部
 }
 
-// tokenReq 增加临时 handler token：为给定 access_key 生成短(access)/长(refresh)令牌，直写 Redis。
-// TTL 使用 conv.Duration 语义（"15m0s"/"168h"），留空则回退默认值。
-// WithAccessToken / WithRefreshToken 控制各签发哪种令牌：两者均为 nil（缺省）时都签发（向后兼容）；
-// 只想签发长令牌则置 with_access_token=false。
-type tokenReq struct {
-	AccessKey       string `json:"access_key"`
-	AccessTokenTTL  string `json:"access_token_ttl"`  // 短令牌 TTL
-	RefreshTokenTTL string `json:"refresh_token_ttl"` // 长令牌 TTL
-
-	WithAccessToken  *bool `json:"with_access_token"`  // 是否签发短令牌（nil=签发）
-	WithRefreshToken *bool `json:"with_refresh_token"` // 是否签发长令牌（nil=签发）
-}
+// tokenReq 已上提为 handler.TokenIssueReq：HTTP 的 internal/issue-token 与内部 MQTT 的
+// /token 主题共用同一份入参结构（JSON 字段名保持不变），签发逻辑也只有一份。
 
 // configUpdateReq 更新所有配置：json 仅携带 http 下载地址，服务下载表格(xlsx)后全量导入。
 // url / download_url 二者取其一（优先 url）。

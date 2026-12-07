@@ -114,20 +114,21 @@ const updateTabTitle = async () => {
     })) as any;
     const alarms = res.Data || [];
     const alarm = alarms.find((a: any) => a.Id === routeAlarmId.value);
-    if (alarm?.Tag) {
-      const title = `${alarm.Tag} 报警`;
-      route.meta.title = title;
-      document.title = `${title} | Iot-Collector`;
-      // 更新 LayTag 标签页标题
-      const tags = useMultiTagsStoreHook().multiTags;
-      const tag = tags.find(t => t.path === route.path && t.params?.alarmId == routeAlarmId.value);
-      if (tag) {
-        tag.meta.title = title;
-        useMultiTagsStoreHook().multiTags = [...tags];
-      }
+    if (!alarm?.Tag) return;
+    const title = `${t("menus.pureAlarmData")} · ${alarm.Tag}`;
+    // 只改当前标签：不动 route.meta（路由元信息全局共享，改了会污染其它同类标签）
+    document.title = `${title} | Iot-Collector`;
+    const tags = useMultiTagsStoreHook().multiTags;
+    // 必须按 name + params 找：同一路由可能同时开着多个报警的标签
+    const tag = tags.find(
+      (x: any) => x.name === "AlarmData" && String(x.params?.alarmId) === String(routeAlarmId.value)
+    );
+    if (tag) {
+      tag.meta.title = title;
+      useMultiTagsStoreHook().multiTags = [...tags];
     }
   } catch {
-    // 忽略错误
+    /* 标题只是装饰，失败不影响查询 */
   }
 };
 

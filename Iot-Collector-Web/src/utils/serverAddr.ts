@@ -6,8 +6,10 @@ import { storageLocal } from "@pureadmin/utils";
  * - CURRENT_KEY：单独保存当前选中的地址，刷新后据此恢复，不再丢失
  * 供 api/config.ts 与登录页共用，故放在中立的 utils 层。
  */
-const HISTORY_KEY = "server-addr-history";
-const CURRENT_KEY = "server-addr-current";
+// 键名带 `iot-collector-` 前缀：与核心平台前端（iot-core-*）隔离，
+// 同域部署时两边的服务器地址历史/当前值不会串台（两边后端地址不同）。
+const HISTORY_KEY = "iot-collector-server-addr-history";
+const CURRENT_KEY = "iot-collector-server-addr-current";
 const MAX_HISTORY = 10;
 
 /** 归一化输入：去掉协议前缀、首尾空白、末尾斜杠，得到 host:port */

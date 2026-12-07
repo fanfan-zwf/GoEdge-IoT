@@ -1,0 +1,10 @@
+./ai.go
+./auth.go
+./chat_attach.go
+./conversation.go
+./feedback.go
+./genhub.go
+./router.go
+./server.go
+./status.go
+./userauth.go

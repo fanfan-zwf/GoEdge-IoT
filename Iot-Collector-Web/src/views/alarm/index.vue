@@ -394,23 +394,17 @@ const handleExport = () => {
 };
 
 const viewAlarmData = (row: any) => {
-  const targetPath = `/alarm-data/${row.Id}`;
   const alarmIdStr = String(row.Id);
-  // 检查标签页是否已存在
-  const tags = useMultiTagsStoreHook().multiTags;
-  const tagExists = tags.some((t: any) => t.path === targetPath);
-  if (!tagExists) {
-    // 添加新标签页
-    useMultiTagsStoreHook().handleTags("push", {
-      path: targetPath,
-      name: "AlarmData",
-      params: { alarmId: alarmIdStr },
-      meta: {
-        title: row.Tag || t("menus.pureAlarmData")
-      }
-    });
-  }
-  // 跳转到目标页面
+  // 每个报警一个标签：handleTags("push") 按 name + params 去重，已打开则复用；
+  // 标签 path 带 id，关闭后台标签时不会误判成当前标签
+  useMultiTagsStoreHook().handleTags("push", {
+    path: `/alarm-data/${alarmIdStr}`,
+    name: "AlarmData",
+    params: { alarmId: alarmIdStr },
+    meta: {
+      title: `${t("menus.pureAlarmData")} · ${row.Tag || alarmIdStr}`
+    }
+  });
   router.push({ name: "AlarmData", params: { alarmId: alarmIdStr } });
 };
 

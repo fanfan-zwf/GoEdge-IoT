@@ -26,9 +26,8 @@ var (
  */
 // 访问令牌结构体
 type Refresh_Token_redis_type struct {
-	User_Id       uint   // 用户id
-	Terminal_Uuid string // 用户终端Id
-	Expires_in    string // 访问令牌过期时间
+	User_Id    uint   // 用户id
+	Expires_in string // 访问令牌过期时间
 }
 
 // 创建访问令牌
@@ -442,11 +441,12 @@ func Read_Key_list(keys []string) (keyvalue map[string]string, err error) {
 
 // Auth_Token_Info 令牌在 Redis 中的绑定值（JSON 格式），记录归属账号与登录环境，用于会话一致性校验
 type Auth_Token_Info struct {
-	User_Id    uint      `json:"user_id"` // 登录用户 user_account.Id；登录/签发时写入，请求期直接取用免查库
+	User_Id    uint      `json:"user_id"` // 主体数字 id：Subject=="api" 时为 api_key.Id，否则为 user_account.Id；签发时写入，请求期直读免查库
 	Access_Key string    `json:"access_key"`
-	IP         string    `json:"ip"`         // 签发时的客户端 IP
-	User_Agent string    `json:"user_agent"` // 签发时的浏览器 User-Agent
-	Issued_At  time.Time `json:"issued_at"`  // 签发时间，time.Time 序列化为 RFC3339Nano（如 2026-11-11T22:05:38.738129642+08:00）
+	Subject    string    `json:"subject,omitempty"` // ""=登录用户(历史令牌默认)，"api"=接口账号(AK/SK)。中控服务代登签发的令牌走 api，请求期据此选 RBAC 主体
+	IP         string    `json:"ip"`                // 签发时的客户端 IP
+	User_Agent string    `json:"user_agent"`        // 签发时的浏览器 User-Agent
+	Issued_At  time.Time `json:"issued_at"`         // 签发时间，time.Time 序列化为 RFC3339Nano（如 2026-11-11T22:05:38.738129642+08:00）
 }
 
 // Auth_ApiKey_Creds AK/SK 验签所需凭据的 Redis 缓存值：HMAC 热路径据此完成验签与状态校验，避免每请求查 MySQL

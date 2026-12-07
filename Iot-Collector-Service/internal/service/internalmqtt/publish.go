@@ -119,16 +119,11 @@ func startDataPublisher() {
 	}()
 }
 
-// publishAllData 推送 Value_Map 中所有点位的当前值（并顺带刷新 tag 缓存）。
+// publishAllData 推送 bigcache 中所有点位的当前值（并顺带刷新 tag 缓存）。
 func publishAllData() {
 	refreshTagMap()
 
-	collector.Value_Map_Mu.RLock()
-	values := make([]model.Value_type, 0, len(collector.Value_Map))
-	for _, uv := range collector.Value_Map {
-		values = append(values, uv.Value_type)
-	}
-	collector.Value_Map_Mu.RUnlock()
+	values := collector.ValueCacheAllValues()
 
 	if len(values) == 0 {
 		return

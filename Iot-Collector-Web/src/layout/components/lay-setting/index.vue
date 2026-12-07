@@ -11,7 +11,6 @@ import { useDataThemeChange } from "@/layout/hooks/useDataThemeChange";
 import { useIndustrialSkin } from "@/layout/hooks/useIndustrialSkin";
 import { useDark, useGlobal, debounce, isNumber } from "@pureadmin/utils";
 
-import Check from "~icons/ep/check";
 import LeftArrow from "~icons/ri/arrow-left-s-line?width=20&height=20";
 import RightArrow from "~icons/ri/arrow-right-s-line?width=20&height=20";
 import DayIcon from "@/assets/svg/day.svg?component";
@@ -27,7 +26,7 @@ const mixRef = ref();
 const verticalRef = ref();
 const horizontalRef = ref();
 
-const { dataTheme, themeMode, layoutTheme, themeColors, toggleClass, dataThemeChange, setLayoutThemeColor } =
+const { dataTheme, themeMode, layoutTheme, toggleClass, dataThemeChange, setLayoutThemeColor } =
   useDataThemeChange();
 
 /* body添加layout属性，作用于src/style/sidebar.scss */
@@ -57,19 +56,6 @@ const settings = reactive({
   hideFooter: $storage.configure.hideFooter,
   multiTagsCache: $storage.configure.multiTagsCache,
   stretch: $storage.configure.stretch
-});
-
-const getThemeColorStyle = computed(() => {
-  return color => {
-    return { background: color };
-  };
-});
-
-/** 当网页整体为暗色风格时不显示亮白色主题配色切换选项 */
-const showThemeColors = computed(() => {
-  return themeColor => {
-    return themeColor === "light" && isDark.value ? false : true;
-  };
 });
 
 function storageConfigureChange<T>(key: string, val: T): void {
@@ -169,9 +155,6 @@ const pClass = computed(() => {
   return ["mb-3!", "font-medium", "text-sm", "dark:text-white"];
 });
 
-/** 经典主题色块（其余） */
-const classicColors = computed(() => themeColors.value.filter(v => v.group !== "industrial"));
-
 /** 工业皮肤选择器（顶部独立区，已合并浅色/深色到皮肤里） */
 const { skin: currentSkin, skins: industrialSkins, setSkin } = useIndustrialSkin();
 
@@ -182,19 +165,6 @@ function pickClassicMode(mode: "light" | "dark") {
   themeMode.value = mode;
   dataThemeChange(mode);
 }
-
-/** 主题色 激活选择项 */
-const getThemeColor = computed(() => {
-  return current => {
-    if (current === layoutTheme.value.theme && layoutTheme.value.theme !== "light") {
-      return "#fff";
-    } else if (current === layoutTheme.value.theme && layoutTheme.value.theme === "light") {
-      return "#1d2b45";
-    } else {
-      return "transparent";
-    }
-  };
-});
 const themeOptions = computed<Array<OptionsType>>(() => {
   return [
     {
@@ -326,7 +296,7 @@ onUnmounted(() => removeMatchMedia);
           <span class="skin-name">{{ t(s.labelKey) }}</span>
         </button>
         <button type="button" class="skin-cell" :class="{ 'is-active': currentSkin === 'classic' && !dataTheme }"
-          :style="{ '--skin-accent': '#ffffff' }" @click="pickClassicMode('light')">
+          :style="{ '--skin-accent': '#748495' }" @click="pickClassicMode('light')">
           <span class="skin-swatch skin-swatch--light" />
           <span class="skin-name">{{ t("panel.pureThemeModeLight") }}</span>
         </button>
@@ -336,16 +306,6 @@ onUnmounted(() => removeMatchMedia);
           <span class="skin-name">{{ t("panel.pureThemeModeDark") }}</span>
         </button>
       </div>
-
-      <p :class="['mt-5!', pClass]">{{ t("panel.pureThemeColor") }}</p>
-      <ul class="theme-color">
-        <li v-for="(item, index) in classicColors" v-show="showThemeColors(item.themeColor)" :key="`cls-${index}`"
-          :style="getThemeColorStyle(item.color)" @click="setLayoutThemeColor(item.themeColor)">
-          <el-icon class="mt-px" :size="20" :color="getThemeColor(item.themeColor)">
-            <IconifyIconOffline :icon="Check" />
-          </el-icon>
-        </li>
-      </ul>
 
       <p :class="['mt-5!', pClass]">{{ t("panel.pureMenuLayout") }}</p>
       <ul class="pure-theme">
@@ -473,48 +433,6 @@ onUnmounted(() => removeMatchMedia);
   height: 14px;
 }
 
-.theme-color-group {
-  margin-top: 6px;
-
-  .theme-color-group-title {
-    display: inline-block;
-    margin-bottom: 2px;
-    font-family: ui-monospace, Consolas, monospace;
-    font-size: 10px;
-    color: var(--ind-fg-dim, #909399);
-    text-transform: uppercase;
-    letter-spacing: 1.5px;
-    opacity: 0.85;
-  }
-}
-
-.theme-color {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  margin-top: 4px;
-
-  li {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-    height: 26px;
-    cursor: pointer;
-    border-radius: 4px;
-    box-shadow: rgb(0 0 0 / 15%) 0 0 0 1px inset;
-    transition: all 0.2s ease;
-
-    &:hover {
-      box-shadow:
-        rgb(0 0 0 / 25%) 0 0 0 1px inset,
-        0 2px 4px rgb(0 0 0 / 15%);
-      transform: scale(1.05);
-    }
-  }
-}
-
 .skin-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -543,13 +461,13 @@ onUnmounted(() => removeMatchMedia);
     box-shadow: inset 0 0 0 1px rgb(0 0 0 / 12%);
   }
 
-  .skin-swatch--light {
-    background: #fff;
-    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 18%);
+  .skin-swatch.skin-swatch--light {
+    background: #ffffff;
+    box-shadow: inset 0 0 0 1px #787878;
   }
 
-  .skin-swatch--dark {
-    background: #1b2a47;
+  .skin-swatch.skin-swatch--dark {
+    background: #000f2c;
   }
 
   .skin-name {

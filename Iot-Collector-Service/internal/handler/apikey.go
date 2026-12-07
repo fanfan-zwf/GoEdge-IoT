@@ -11,7 +11,6 @@ import (
 	"collector/internal/repo/redis"
 	"collector/pkg/conv"
 	"collector/pkg/security"
-	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -30,7 +29,7 @@ type apiKeyAddRequest struct {
 	AccessKey       string        `json:"access_key"`
 	Name            string        `json:"name"`              // 名称/备注（便于识别与搜索，可空）
 	Enable          int           `json:"enable"`            // 1=启用 0=禁用（前端总是显式传递）
-	ExpireAt        time.Time     `json:"expire_at"`         // RFC3339；零值=永不过期
+	ExpireAt        string        `json:"expire_at"`         // "YYYY-MM-DDTHH:mm:ss" 本地墙钟；空/null=永不过期；兼容 RFC3339
 	AccessTokenTTL  conv.Duration `json:"access_token_ttl"`  // duration 字符串，如 "15m0s"；空=默认
 	RefreshTokenTTL conv.Duration `json:"refresh_token_ttl"` // duration 字符串，如 "168h0m0s"；空=默认
 }
@@ -40,7 +39,7 @@ type apiKeyUpdateRequest struct {
 	AccessKey       string        `json:"access_key"`
 	Name            string        `json:"name"`
 	Enable          int           `json:"enable"`
-	ExpireAt        time.Time     `json:"expire_at"`
+	ExpireAt        string        `json:"expire_at"` // "YYYY-MM-DDTHH:mm:ss" 本地墙钟；空/null=永不过期
 	AccessTokenTTL  conv.Duration `json:"access_token_ttl"`
 	RefreshTokenTTL conv.Duration `json:"refresh_token_ttl"`
 }
@@ -112,12 +111,18 @@ func api_apikey_add(ctx *gin.Context) {
 		return
 	}
 
+	expire, err := parseExpireAt(req.ExpireAt)
+	if err != nil {
+		ctx.Set("Response", []any{417, err.Error()})
+		return
+	}
+
 	cfg := mysql.ApiKey_Add_type{
 		Access_Key:        req.AccessKey,
 		Name:              req.Name,
 		Secret_Key:        secretKey,
 		Enable:            req.Enable,
-		Expire_At:         req.ExpireAt,
+		Expire_At:         expire,
 		Access_Token_TTL:  req.AccessTokenTTL,
 		Refresh_Token_TTL: req.RefreshTokenTTL,
 	}
@@ -133,7 +138,7 @@ func api_apikey_add(ctx *gin.Context) {
 		"access_key":        req.AccessKey,
 		"name":              req.Name,
 		"enable":            req.Enable,
-		"expire_at":         req.ExpireAt,
+		"expire_at":         expire,
 		"access_token_ttl":  req.AccessTokenTTL,
 		"refresh_token_ttl": req.RefreshTokenTTL,
 	})
@@ -166,12 +171,18 @@ func api_apikey_update(ctx *gin.Context) {
 	}
 
 	// 无指针：前端编辑弹窗会加载并全量提交当前值，未填字段即为零值
+	expire, err := parseExpireAt(req.ExpireAt)
+	if err != nil {
+		ctx.Set("Response", []any{417, err.Error()})
+		return
+	}
+
 	cfg := mysql.ApiKey_Add_type{
 		Access_Key:        req.AccessKey,
 		Name:              req.Name,
 		Secret_Key:        acc.Secret_Key, // 保持不变
 		Enable:            req.Enable,
-		Expire_At:         req.ExpireAt,
+		Expire_At:         expire,
 		Access_Token_TTL:  req.AccessTokenTTL,
 		Refresh_Token_TTL: req.RefreshTokenTTL,
 	}
@@ -186,7 +197,7 @@ func api_apikey_update(ctx *gin.Context) {
 		"access_key":        req.AccessKey,
 		"name":              req.Name,
 		"enable":            req.Enable,
-		"expire_at":         req.ExpireAt,
+		"expire_at":         expire,
 		"access_token_ttl":  req.AccessTokenTTL,
 		"refresh_token_ttl": req.RefreshTokenTTL,
 	})

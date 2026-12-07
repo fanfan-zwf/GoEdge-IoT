@@ -60,6 +60,6 @@ func init() {
 		panic(err)
 	}
 
-	// 校验+修复表结构（自增字段、缺失字段等）
+	// 只读比对表结构：程序不建表、不加列、不改表，差异一律打日志后 panic
 	CheckSqlStructure()
 }

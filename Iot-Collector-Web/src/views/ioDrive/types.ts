@@ -60,11 +60,8 @@ export interface SiemensConfig {
   Rack: number; // 机架号，默认 0
   Slot: number; // 槽位号，默认 2
   Retry_timeout: string; // 重试间隔，如 "3s"
-  Connect_timeout: string; // 连接超时，如 "10s"
-  Response_timeout: string; // 响应超时，如 "10s"
   Delay_between_polls: string; // 轮询间隔，如 "0s"
   ConnectionType: number; // 连接类型，1=PG 2=OP 3=Basic，默认 2
-  Max_reconnect_interval: string; // 重连最大间隔（指数退避封顶），如 "30s"
   Local_TSAP: number; // 本地 TSAP 覆盖（snap7 原生 uint16，十进制，如 258=0x0102），0=按 Rack/Slot 自动推导
   Remote_TSAP: number; // 远端 TSAP 覆盖（snap7 原生 uint16，十进制，如 CP343-1 Advanced 自定义值），0=自动推导
 }
@@ -75,11 +72,8 @@ export const SIEMENS_CONFIG_DEFAULTS: SiemensConfig = {
   Rack: 0,
   Slot: 2,
   Retry_timeout: "3s",
-  Connect_timeout: "10s",
-  Response_timeout: "10s",
   Delay_between_polls: "0s",
   ConnectionType: 2,
-  Max_reconnect_interval: "30s",
   Local_TSAP: 0,
   Remote_TSAP: 0
 };

@@ -3,7 +3,7 @@ import { type userType, store, router, resetRouter, routerArrays, storageLocal }
 import type { UserResult, RefreshTokenResult } from "@/api/user";
 import { authApi } from "@/api/config";
 import { useMultiTagsStoreHook } from "./multiTags";
-import { type DataInfo, setToken, removeToken, getToken, userKey } from "@/utils/auth";
+import { type DataInfo, setToken, removeToken, userKey } from "@/utils/auth";
 
 export const useUserStore = defineStore("pure-user", {
   state: (): userType => ({
@@ -91,8 +91,9 @@ export const useUserStore = defineStore("pure-user", {
     /** 登出：先通知后端使令牌失效（尽力而为），再清理本地状态 */
     async logOut() {
       try {
-        // access_token 由 http 拦截器自动放入 Authorization 头，此处仅传 refresh_token
-        await authApi.logout({ refresh_token: getToken()?.refreshToken });
+        // access_token 由 http 拦截器自动放入 F-IotCollector-accountToken 头，
+        // refresh_token 由 authApi.logout 放入 F-IotCollector-refreshToken 头
+        await authApi.logout();
       } catch {
         // 后端不可用或令牌已过期不阻断本地登出
       }
@@ -108,7 +109,7 @@ export const useUserStore = defineStore("pure-user", {
     async handRefreshToken(data) {
       return new Promise<RefreshTokenResult>((resolve, reject) => {
         authApi
-          .refresh({ refresh_token: data.refreshToken })
+          .refresh(data.refreshToken)
           .then((res: any) => {
             const d = res?.Data || {};
             const expires = new Date(Date.now() + Number(d.expires_in || 900) * 1000);

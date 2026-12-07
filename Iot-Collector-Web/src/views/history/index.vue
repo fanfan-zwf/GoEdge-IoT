@@ -295,26 +295,19 @@ const handleExport = () => {
 };
 
 const viewHistoryData = (row: any) => {
-  const targetPath = `/history-data/${row.Point_Id}`;
   const pointIdStr = String(row.Point_Id);
   // 从 pointList 中获取点位 Tag 作为标题
   const point = pointList.value.find(p => p.Id === row.Point_Id);
-  const tagTitle = point?.Tag || t("menus.pureHistoryData");
-  // 检查标签页是否已存在
-  const tags = useMultiTagsStoreHook().multiTags;
-  const tagExists = tags.some((t: any) => t.path === targetPath);
-  if (!tagExists) {
-    // 添加新标签页
-    useMultiTagsStoreHook().handleTags("push", {
-      path: targetPath,
-      name: "HistoryData",
-      params: { pointId: pointIdStr },
-      meta: {
-        title: tagTitle
-      }
-    });
-  }
-  // 跳转到目标页面
+  // 每个点位一个标签：handleTags("push") 按 name + params 去重，已打开则复用；
+  // 标签 path 带 id，关闭后台标签时不会误判成当前标签
+  useMultiTagsStoreHook().handleTags("push", {
+    path: `/history-data/${pointIdStr}`,
+    name: "HistoryData",
+    params: { pointId: pointIdStr },
+    meta: {
+      title: `${t("menus.pureHistoryData")} · ${point?.Tag || pointIdStr}`
+    }
+  });
   router.push({ name: "HistoryData", params: { pointId: pointIdStr } });
 };
 

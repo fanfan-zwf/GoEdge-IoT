@@ -16,14 +16,16 @@
         </template>
         <el-scrollbar class="tree-box">
           <el-tree ref="treeRef" :key="treeKey" :load="loadNode" lazy node-key="id" :props="treeProps" highlight-current
-            :expand-on-click-node="false" @node-click="handleTreeNodeClick">
+            :default-expanded-keys="[ROOT_VIRTUAL_ID]" :expand-on-click-node="false" @node-click="handleTreeNodeClick">
             <template #default="{ data }">
-              <span class="tree-node">
+              <span class="tree-node"
+                :class="{ 'tree-node--root': data.id === ROOT_VIRTUAL_ID, 'is-active': data.id === ROOT_VIRTUAL_ID && !treeFilterPath }">
                 <el-icon class="node-icon">
-                  <Folder v-if="data.nodeType !== 2" />
+                  <HomeFilled v-if="data.id === ROOT_VIRTUAL_ID" />
+                  <Folder v-else-if="data.nodeType !== 2" />
                   <Document v-else />
                 </el-icon>
-                <span class="node-label">{{ data.name }}</span>
+                <span class="node-label">{{ data.id === ROOT_VIRTUAL_ID ? t("tree.root") : data.name }}</span>
                 <el-tag v-if="data.pointId" size="small" type="success" class="node-tag">
                   #{{ data.pointId }}
                 </el-tag>
@@ -86,12 +88,6 @@
             {{ valueTypeMap[row.Value_Type] || row.Value_Type }}
           </template>
         </el-table-column>
-        <el-table-column v-if="!isMobile" prop="Creation_Time" :label="t('common.creationTime')" width="130" sortable>
-          <template #default="{ row }">
-            <div>{{ formatDate(row.Creation_Time) }}</div>
-            <div>{{ formatTime(row.Creation_Time) }}</div>
-          </template>
-        </el-table-column>
         <el-table-column v-if="showTrend" :label="t('point.trend')" :min-width="isMobile ? 180 : 300">
           <template #default="{ row }">
             <div :ref="el => setSparklineRef(el, row.Id)" class="sparkline" />
@@ -113,6 +109,14 @@
           <template #default="{ row }">
             <span class="current-value" :class="{ 'has-value': pointData[row.Id]?.value !== undefined }">
               {{ pointData[row.Id]?.value !== undefined ? pointData[row.Id].value : "-" }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column v-if="!isMobile" :label="t('point.realtimeTime')" width="130" fixed="right" :expandable="false">
+          <template #default="{ row }">
+            <span class="current-value" :class="{ 'has-value': pointData[row.Id]?.time }">
+              <div>{{ formatDate(pointData[row.Id]?.time) }}</div>
+              <div>{{ formatTime(pointData[row.Id]?.time) }}</div>
             </span>
           </template>
         </el-table-column>
@@ -162,7 +166,8 @@
               </el-tooltip>
             </span>
           </template>
-          <el-input v-model="form.Conversion" :placeholder="t('point.conversionPlaceholder')" />
+          <!-- clearable：右侧 x 一键清空（空框 = 无换算）；提交时再把空串归一为 "0" 落库 -->
+          <el-input v-model="form.Conversion" clearable :placeholder="t('point.conversionPlaceholder')" />
         </el-form-item>
         <el-form-item :label="t('point.rwCancel')" prop="RW_Cancel">
           <el-select v-model="form.RW_Cancel" style="width: 100%">
@@ -191,8 +196,14 @@
           <el-input v-model="form.Config" type="textarea" :rows="2" :placeholder="t('common.pointConfigPlaceholder')" />
         </el-form-item>
         <el-form-item :label="t('point.description')">
-          <!-- data-enter-newline：标记该框保留回车换行，不参与全局「回车=确认」 -->
-          <el-input v-model="form.Description" type="textarea" :rows="3" data-enter-newline />
+          <!-- 保持 textarea（可多行）；内置 clearable 对 textarea 无效，故右上角叠一个自定义 x 一键清空 -->
+          <div class="textarea-clear-wrap">
+            <!-- data-enter-newline：标记该框保留回车换行，不参与全局「回车=确认」 -->
+            <el-input v-model="form.Description" type="textarea" :rows="3" data-enter-newline />
+            <el-icon v-if="form.Description" class="textarea-clear-icon" @click="form.Description = ''">
+              <CircleClose />
+            </el-icon>
+          </div>
         </el-form-item>
 
         <!-- Siemens S7 驱动点位参数（可视化辅助，字段与 Config 双向同步） -->
@@ -251,7 +262,7 @@ import { ref, reactive, computed, onMounted, onBeforeUnmount, nextTick, watch } 
 import { useI18n } from "vue-i18n";
 import { message } from "@/utils/message";
 import { ElMessageBox, type FormInstance, type FormRules } from "element-plus";
-import { Folder, Document } from "@element-plus/icons-vue";
+import { Folder, Document, HomeFilled, CircleClose } from "@element-plus/icons-vue";
 import * as echarts from "echarts";
 import { configApi, exportConfig, importConfig, getBaseServer } from "@/api/config";
 import {
@@ -316,36 +327,22 @@ const page = ref(1);
 const pageSize = ref(20);
 const total = ref(0);
 
-/** 计算当前表格所有 Tag 的公共前缀（按 "/" 分段） */
+/** 当前选中的树节点路径：非空=按该节点过滤右侧表格，同时也作为表格 Tag 前缀隐藏基准 */
+const treeFilterPath = ref("");
+const treeFilterName = ref("");
+
+/** 隐藏前缀：直接取自当前选中的点位树节点路径（未选中则不隐藏） */
 const tagCommonPrefix = computed(() => {
-  const tags = tableData.value.map(r => r.Tag).filter(Boolean) as string[];
-  if (tags.length < 2) return "";
-  // 按 "/" 分割，保留空串（因为 Tag 可能以 / 开头）
-  const parts = tags.map(t => t.split("/"));
-  const first = parts[0];
-  let prefixLen = 0;
-  // 至少留最后一段作为独特部分
-  for (let i = 0; i < first.length - 1; i++) {
-    if (parts.every(p => p.length > i && p[i] === first[i])) {
-      prefixLen = i + 1;
-    } else {
-      break;
-    }
-  }
-  if (prefixLen === 0) return "";
-  const prefix = first.slice(0, prefixLen).join("/");
-  // 确保以 / 结尾显示
-  return prefix.endsWith("/") ? prefix : prefix + "/";
+  const p = treeFilterPath.value;
+  if (!p) return "";
+  return p.endsWith("/") ? p : `${p}/`;
 });
 
-/** 去掉公共前缀后的短 Tag */
+/** 去掉前缀后的短 Tag */
 const stripTagPrefix = (tag: string) => {
   if (!tagCommonPrefix.value) return tag;
-  const raw = tagCommonPrefix.value.endsWith("/")
-    ? tagCommonPrefix.value.slice(0, -1)
-    : tagCommonPrefix.value;
-  return tag.startsWith(raw)
-    ? tag.slice(raw.length).replace(/^\//, "")
+  return tag.startsWith(tagCommonPrefix.value)
+    ? tag.slice(tagCommonPrefix.value.length)
     : tag;
 };
 
@@ -559,7 +556,7 @@ const tickTrend = () => {
   for (const row of tableData.value) {
     const pid = row.Id;
     if (!pid) continue;
-    // 从 pointData 读实时值（hydrateRealtime 给初始值，WS 持续更新）
+    // 从 pointData 读实时值（WS 首帧快照给初始值，之后持续更新）
     const val = toTrendNumber(pointData.value[pid]?.value);
     let sd = chartSeriesData[pid];
     if (!sd) {
@@ -646,7 +643,7 @@ const connectWebSocket = () => {
   // 无令牌（未登录/已登出）不建连，页面随后会被路由守卫带回登录页
   if (!token) return;
   const url = `${wsUrl()}?points=${JSON.stringify(pointIds)}`;
-  // 浏览器 WebSocket 握手无法自定义 Authorization 头，令牌借子协议位传递（不进 URL，避免被访问日志明文记录）
+  // 浏览器 WebSocket 握手无法自定义请求头，令牌借子协议位传递（不进 URL，避免被访问日志明文记录）
   try {
     ws = new WebSocket(url, [token]);
   } catch {
@@ -674,8 +671,10 @@ const connectWebSocket = () => {
           pd.msg = data.Msg;
         }
         pd.time = data.Time || "";
-        const ts = data.Time ? new Date(data.Time).getTime() : Date.now();
-        pd.timeDelay = calcDelay(Date.now() - ts);
+        // 首帧快照里可能带 Go 零值时间（0001-01-01T00:00:00Z），换算出来是负数，
+        // 直接算差会得到一个荒唐的超大延迟，零值/解析失败一律不动延迟显示
+        const ts = data.Time ? new Date(data.Time).getTime() : 0;
+        if (ts > 0) pd.timeDelay = calcDelay(Date.now() - ts);
       }
       updateAllSparklines();
     } catch {
@@ -813,8 +812,6 @@ interface TreeNode {
 const treeRef = ref();
 const treeKey = ref(0); // 变更以强制重挂载、触发根节点重新懒加载
 const rebuilding = ref(false);
-const treeFilterPath = ref(""); // 非空=按该树节点过滤右侧表格
-const treeFilterName = ref("");
 
 // isLeaf：后端 hasChildren=1 才可展开；否则视为叶子
 const treeProps = {
@@ -822,9 +819,31 @@ const treeProps = {
   isLeaf: (data: TreeNode) => data.hasChildren !== 1
 };
 
-// el-tree 懒加载回调：根层传空 tag_path，其余传当前节点 path；文件夹/文件两列表按 id 去重合并
+// 虚拟根节点 id（不会与后端 DB 自增主键冲突）
+const ROOT_VIRTUAL_ID = -1;
+
+// el-tree 懒加载回调：
+// - level 0 直接返回一个虚拟“根”节点（默认展开）
+// - level 1 拉取真正的顶层（tag_path=""）
+// - level ≥ 2 按当前节点 path 拉子节点；文件夹/文件两列表按 id 去重合并
 const loadNode = async (node: any, resolve: (data: TreeNode[]) => void) => {
-  const tagPath = node.level === 0 ? "" : node.data.path;
+  if (node.level === 0) {
+    resolve([
+      {
+        id: ROOT_VIRTUAL_ID,
+        host: "",
+        parentId: 0,
+        name: "__root__",
+        path: "",
+        level: 0,
+        nodeType: 1,
+        pointId: 0,
+        hasChildren: 1
+      } as unknown as TreeNode
+    ]);
+    return;
+  }
+  const tagPath = node.level === 1 ? "" : (node.data.path as string);
   try {
     const res: any = await configApi.tagTree.children({ tag_path: tagPath });
     const data = res?.Data || {};
@@ -850,6 +869,16 @@ const clearTreeFilter = () => {
 
 // 点击节点 -> 过滤右侧表格为该节点下的点位；再次点击同一节点取消过滤
 const handleTreeNodeClick = (data: TreeNode) => {
+  // 虚拟根：清除过滤但保留根高亮（el-tree 已自动将 currentKey 设为根）
+  if (data.id === ROOT_VIRTUAL_ID) {
+    if (!treeFilterPath.value) return; // 已在根，不重拉
+    treeFilterPath.value = "";
+    treeFilterName.value = "";
+    isSearching.value = false;
+    page.value = 1;
+    loadData();
+    return;
+  }
   if (treeFilterPath.value === data.path) {
     clearTreeFilter();
     return;
@@ -885,43 +914,9 @@ const handleRebuild = async () => {
   }
 };
 
-// 拉取当前表内点位的初始值并建立实时订阅（分页 / 树过滤模式共用）
-const hydrateRealtime = async () => {
-  const pointIds = tableData.value.map(r => r.Id).filter(id => id > 0);
-  try {
-    const currentValueRes: any = await configApi.point.readValue(pointIds);
-    if (currentValueRes && currentValueRes.Code === 200) {
-      const values = Array.isArray(currentValueRes.Data) ? currentValueRes.Data : [];
-      for (const item of values) {
-        const pointId = item.PointId;
-        const pd = ensurePointData(pointId);
-        // 同上：后端内存里没有有效值的点位不覆盖已有值
-        if (item.Value !== undefined && item.Value !== null) pd.value = item.Value;
-        if (item.Msg !== undefined) {
-          pd.msg = item.Msg;
-        }
-        pd.time = item.Time || "";
-        const ts = item.Time ? new Date(item.Time).getTime() : Date.now();
-        if (ts > 0) {
-          pd.timeDelay = calcDelay(Date.now() - ts);
-        }
-      }
-      if (currentValueRes.Timestamp) {
-        const serverTime = new Date(currentValueRes.Timestamp).getTime();
-        if (serverTime > 0) {
-          const { text, cls } = calcDelay(Date.now() - serverTime);
-          for (const item of values) {
-            ensurePointData(item.PointId).timeDelay = {
-              text,
-              cls
-            };
-          }
-        }
-      }
-    }
-  } catch (err) {
-    console.error("获取初始值失败:", err);
-  }
+// 建立实时订阅：连接成功后服务端先推一帧表内点位的全量快照作为初始值，之后只推变化值，
+// 所以这里不再先调 /point/read/value 取初值（少一次请求，也不会再有「先 HTTP 后 WS」之间丢变化的窗口）
+const subscribeRealtime = () => {
   connectWebSocket();
   if (showTrend.value) {
     nextTick(() => {
@@ -939,7 +934,7 @@ const loadData = async () => {
       })) as any;
       tableData.value = res.Data || [];
       total.value = tableData.value.length;
-      await hydrateRealtime();
+      subscribeRealtime();
       return;
     }
     if (isSearching.value) {
@@ -949,8 +944,8 @@ const loadData = async () => {
       })) as any;
       tableData.value = res.Data || [];
       total.value = tableData.value.length;
-      // 搜索结果同样要拉初始值 + 重连 WS 订阅，否则新点位既无当前值也无曲线
-      await hydrateRealtime();
+      // 搜索结果同样要重连 WS 订阅，新点位由首帧快照带出当前值与曲线
+      subscribeRealtime();
       return;
     }
     const countRes = (await configApi.point.count({
@@ -967,7 +962,7 @@ const loadData = async () => {
       pageSize: pageSize.value
     })) as any;
     tableData.value = res.Data || [];
-    await hydrateRealtime();
+    subscribeRealtime();
   } catch {
     /* 拦截器已提示错误 */
   }
@@ -1025,9 +1020,10 @@ const openEdit = (row: any) => {
   form.Id = row.Id;
   form.Drive_Id = row.Drive_Id;
   form.Tag = row.Tag;
-  form.Description = row.Description || "";
+  form.Description = row.Description && row.Description !== "null" ? row.Description : "";
   form.Config = row.Config;
-  form.Conversion = row.Conversion || "";
+  // 存量 "0"/空 都视为「无换算」，回显成空输入框；用户不改再提交会重新写回 "0"
+  form.Conversion = row.Conversion && row.Conversion !== "0" ? row.Conversion : "";
   form.RW_Cancel = row.RW_Cancel;
   form.Value_Type = row.Value_Type;
   resetPointForms();
@@ -1043,9 +1039,9 @@ const openCopy = (row: any) => {
   form.Id = 0;
   form.Drive_Id = row.Drive_Id;
   form.Tag = row.Tag || "";
-  form.Description = row.Description || "";
+  form.Description = row.Description && row.Description !== "null" ? row.Description : "";
   form.Config = row.Config;
-  form.Conversion = row.Conversion || "";
+  form.Conversion = row.Conversion && row.Conversion !== "0" ? row.Conversion : "";
   form.RW_Cancel = row.RW_Cancel;
   form.Value_Type = row.Value_Type;
   resetPointForms();
@@ -1069,9 +1065,11 @@ const handleSubmit = async () => {
     const data = {
       Drive_Id: form.Drive_Id,
       Tag: form.Tag,
-      Description: form.Description,
+      // 空串归一为 "null"：Description 列可空，后端将字符串 "null" 识别为写入 SQL NULL（partial-update 下非空才会覆盖旧值）
+      Description: form.Description || "null",
       Config: form.Config,
-      Conversion: form.Conversion,
+      // 空串归一为 "0"："0" 是全系统公认的「不换算」值，且非空能穿透后端 partial-update 的 != "" 判断，真正覆盖旧表达式
+      Conversion: form.Conversion || "0",
       RW_Cancel: form.RW_Cancel,
       Value_Type: form.Value_Type
     };
@@ -1313,6 +1311,36 @@ onBeforeUnmount(() => {
   align-items: center;
 }
 
+.textarea-clear-wrap {
+  position: relative;
+  width: 100%;
+}
+
+.textarea-clear-icon {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  z-index: 1;
+  font-size: 14px;
+  color: var(--el-text-color-placeholder);
+  cursor: pointer;
+}
+
+.textarea-clear-icon:hover {
+  color: var(--el-text-color-secondary);
+}
+
+/* 校验提示（如换算的长文案）默认绝对定位挂在字段下方、不占位，多行时会盖住下一个表单项；
+   改为正常流 + 允许换行，让提示占位并把下方字段顶下去，避免遮挡 */
+:deep(.el-form-item__error) {
+  position: static;
+  width: 100%;
+  padding-top: 2px;
+  line-height: 1.4;
+  white-space: normal;
+  text-align: left;
+}
+
 .help-icon {
   display: inline-flex;
   align-items: center;
@@ -1407,6 +1435,16 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.tree-node--root {
+  .node-label {
+    font-weight: 600;
+  }
+
+  &.is-active .node-label {
+    color: var(--el-color-primary);
+  }
 }
 
 .node-icon {

@@ -1,0 +1,8 @@
+./agent.go
+./guard.go
+./prompt.go
+./registry.go
+./timeparse.go
+./tool_tag.go
+./tool_ts.go
+./toolcalls.go

@@ -13,7 +13,7 @@ utils/
 │   └── index.ts
 ├── progress/            # 进度条
 │   └── index.ts
-├── auth.ts              # 认证工具（Token 管理）
+├── auth.ts              # 认证工具（Token 管理，键均带 iot-collector- 前缀与核心平台隔离）
 ├── message.ts           # 消息提示封装
 ├── mitt.ts              # 事件总线
 ├── sso.ts               # 单点登录
@@ -47,13 +47,13 @@ message("警告信息", { type: "warning" });
 ### 认证工具
 
 ```typescript
-import { getAccessToken, setToken } from "@/utils/auth";
+import { getToken, setToken } from "@/utils/auth";
 
-// 获取 Token
-const token = getAccessToken();
+// 获取本地令牌（accessToken / refreshToken / expires）
+const token = getToken();
 
-// 设置 Token
-setToken({ accessToken: "xxx", refreshToken: "xxx" });
+// 设置令牌；请求头注入由 api/config.ts 的拦截器统一完成
+setToken({ accessToken: "xxx", refreshToken: "xxx", expires: new Date() });
 ```
 
 ### 事件总线
